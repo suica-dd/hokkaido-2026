@@ -1,0 +1,245 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>北海道冬旅手帳 · 2026 | Hokkaido Travel Journal</title>
+
+  <!-- Google Fonts: 日系優雅襯線與清晰無襯線字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Noto+Sans+TC:wght@300;400;500;600&family=Noto+Serif+TC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Phosphor Icons CDN -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <!-- Leaflet.js (互動地圖) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- SortableJS (支援手機觸控與滑鼠拖移排序) -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['"Noto Serif TC"', 'serif'],
+            editorial: ['"Cormorant Garamond"', '"Noto Serif TC"', 'serif'],
+            sans: ['"Plus Jakarta Sans"', '"Noto Sans TC"', 'sans-serif'],
+            num: ['"Plus Jakarta Sans"', 'sans-serif'],
+          },
+          colors: {
+            cream: { bg: '#F8F4EC', paper: '#FDFBF7', beige: '#F1EAE0' },
+            oat: { light: '#EAE2D6', DEFAULT: '#DDD2C2', dark: '#C9BBAE' },
+            coffee: { light: '#9B8977', mid: '#7A6858', dark: '#46382E', deep: '#332820' },
+            mist: { 50: '#F2F6F8', 100: '#E4EDF1', 200: '#CBDCE4', 400: '#8FAAC0', 500: '#7492A8', 600: '#5C798F' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: "Plus Jakarta Sans", "Noto Sans TC", sans-serif;
+      background-color: #F8F4EC;
+      color: #46382E;
+      -webkit-tap-highlight-color: transparent;
+      background-image: radial-gradient(rgba(155, 137, 119, 0.08) 1px, transparent 0);
+      background-size: 24px 24px;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .techo-card {
+      background-color: #FDFBF7;
+      border: 1px solid #EAE2D6;
+      box-shadow: 0 4px 20px -6px rgba(70, 56, 46, 0.05);
+    }
+    .leaflet-tile-pane {
+      filter: sepia(22%) saturate(72%) brightness(102%) contrast(94%);
+    }
+    .custom-map-pin {
+      display: flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 9999px;
+      background-color: #7492A8; color: #FDFBF7;
+      font-family: "Plus Jakarta Sans", sans-serif; font-weight: 600; font-size: 11px;
+      border: 2px solid #FDFBF7; box-shadow: 0 3px 10px rgba(70, 56, 46, 0.22);
+      transition: all 0.22s ease;
+    }
+    .custom-map-pin.active-pin {
+      background-color: #46382E; transform: scale(1.22); z-index: 999 !important;
+    }
+    .user-gps-marker { position: relative; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; }
+    .user-gps-dot { width: 12px; height: 12px; border-radius: 9999px; background-color: #5C798F; border: 2.5px solid #FDFBF7; z-index: 2; }
+    .user-gps-pulse { position: absolute; width: 32px; height: 32px; border-radius: 9999px; background-color: rgba(116,146,168,0.32); animation: gps-ping 2.2s infinite; z-index: 1; }
+    @keyframes gps-ping { 0% { transform: scale(0.5); opacity: 0.85; } 100% { transform: scale(1.5); opacity: 0; } }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .drag-handle { touch-action: none; cursor: grab; }
+    .drag-handle:active { cursor: grabbing; }
+    .sortable-ghost { opacity: 0.35; background-color: #F1EAE0 !important; border: 1.5px dashed #8FAAC0 !important; }
+    .sortable-chosen { box-shadow: 0 14px 30px -8px rgba(70, 56, 46, 0.2) !important; }
+  </style>
+</head>
+<body class="antialiased selection:bg-mist-100 selection:text-coffee-deep">
+
+  <!-- 主應用掛載容器 -->
+  <div id="app" class="min-h-screen flex flex-col pb-24 lg:pb-12"></div>
+
+  <!-- 輕量提示 Toast -->
+  <div id="toast-box" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-coffee-deep/95 text-cream-paper px-4 py-2.5 rounded-full shadow-lg items-center gap-3 text-xs tracking-wide backdrop-blur-md">
+    <span id="toast-msg"></span>
+    <button id="toast-undo" class="hidden text-mist-200 underline font-medium">復原</button>
+  </div>
+
+  <!-- Modal 掛載容器 -->
+  <div id="modal-root"></div>
+
+<script>
+// ==================== 1. 基礎資料與設定 ====================
+const STORAGE_KEY = 'hokkaido_cream_journal_2026_v2';
+const SPLIT_STORAGE_KEY = 'hokkaido_cream_split_2026_v2';
+const CHECKLIST_STORAGE_KEY = 'hokkaido_cream_checklist_2026_v1';
+
+const NAV_TABS = [
+  { id: 'itinerary', label: '每日手帳', icon: 'ph ph-notebook' },
+  { id: 'map', label: '地圖導航', icon: 'ph ph-map-trifold' },
+  { id: 'split', label: '旅費分帳', icon: 'ph ph-currency-jpy' },
+  { id: 'wallet', label: '清單優惠', icon: 'ph ph-shopping-bag' }
+];
+
+const CATEGORIES = ['景點', '美食', '購物', '住宿', '航班', '交通'];
+const CHECKLIST_TYPES = ['必買伴手禮', '服飾雜貨', '必吃美食', '超商必買'];
+
+// 預先整理自行程筆記的必買、必吃與北海道超商清單
+const DEFAULT_CHECKLIST = [
+  { id: 'chk-1', title: '發熱木耳袖內搭、薄帽T、手套', type: '服飾雜貨', place: '札幌三越', note: '10F UNIQLO', imageUrl: '', done: false },
+  { id: 'chk-2', title: '吉伊卡哇兒童毛衣、套頭帽、聯名襯衫、透膚發熱衣', type: '服飾雜貨', place: '札幌三越', note: '10F GU', imageUrl: '', done: false },
+  { id: 'chk-3', title: '千秋庵「巴里銅鑼」鮮奶油紅豆銅鑼燒', type: '必吃美食', place: '札幌三越', note: '本館 B2F（東急 B1、新千歲 2F 也有）', imageUrl: '', done: false },
+  { id: 'chk-4', title: 'Chiikawa Land 札幌限定周邊', type: '服飾雜貨', place: '札幌 PARCO', note: 'B2（記得準備 LINE 預約券）', imageUrl: '', done: false },
+  { id: 'chk-5', title: 'tnoc 北海道在地保暖服飾', type: '服飾雜貨', place: '狸小路', note: '狸小路 4 丁目', imageUrl: '', done: false },
+  { id: 'chk-6', title: 'KINOTOYA BAKE 極上牛乳霜淇淋', type: '必吃美食', place: '狸小路', note: '香濃北海道牛乳必吃', imageUrl: '', done: false },
+  { id: 'chk-7', title: '日本草莓（とちあいか / 淡雪）', type: '超商必買', place: '狸小路', note: '業務超市或超市：とちあいか超甜幾乎不酸、淡雪微酸甜', imageUrl: '', done: false },
+  { id: 'chk-8', title: '新倉屋 艾草糰子 & 醬油糰子', type: '必吃美食', place: '狸小路', note: '冬天熱熱吃超療癒', imageUrl: '', done: false },
+  { id: 'chk-9', title: '生 Northman 紅豆鮮奶油派', type: '必吃美食', place: '札幌站・東急', note: '大丸百貨 B1，去小樽前可順路買', imageUrl: '', done: false },
+  { id: 'chk-10', title: '吉伊卡哇美味本舖 小樽限定周邊與和菓子', type: '必買伴手禮', place: '小樽', note: 'ちいかわもぐもぐ本舗 小樽店', imageUrl: '', done: false },
+  { id: 'chk-11', title: '北菓樓 夢不思議大泡芙 & 開拓米果', type: '必吃美食', place: '小樽', note: '小樽本館現灌泡芙必吃', imageUrl: '', done: false },
+  { id: 'chk-12', title: '六花亭 藍莓/巧克力夾心 & 蘭姆葡萄奶油夾心', type: '必買伴手禮', place: '小樽', note: '學長招牌！2 樓內用點甜點加 150 日圓咖啡免費續杯', imageUrl: '', done: false },
+  { id: 'chk-13', title: 'Chiikawa x ANA 聯名限定商品', type: '必買伴手禮', place: '機場免稅', note: '羽田 T2 B1 / 新千歲國內線 2F ANA FESTA', imageUrl: '', done: false },
+  { id: 'chk-14', title: 'Seicomart 熱廚現做豬排丼 & 北海道鮮乳布丁', type: '超商必買', place: '北海道超商', note: '北海道限定超商，熱廚炸物與自有品牌哈密瓜冰必試', imageUrl: '', done: false },
+  { id: 'chk-15', title: 'Lawson 濃厚生奶油捲 & 炸雞君', type: '超商必買', place: '北海道超商', note: '宵夜點心首選，草莓季常有限定口味', imageUrl: '', done: false },
+  { id: 'chk-16', title: '7-11 焦糖布丁 & 紅豆麻糬湯', type: '超商必買', place: '北海道超商', note: 'COCONO B2 Daiichi 超市也可順便補貨宵夜', imageUrl: '', done: false }
+];
+
+const REGION_WEATHER_NODES = {
+  taipei:  { city: '台北松山', lat: 25.0632, lng: 121.5517, fallbackTemp: 20, fallbackIcon: 'ph ph-cloud-sun', fallbackDesc: '舒適多雲', advice: '台灣出發輕便洋蔥式穿搭即可' },
+  tokyo:   { city: '東京羽田', lat: 35.5494, lng: 139.7798, fallbackTemp: 11, fallbackIcon: 'ph ph-sun', fallbackDesc: '晴朗微涼', advice: '東京約 11°C，轉機逛街建議穿保暖外套' },
+  chitose: { city: '新千歲',   lat: 42.7752, lng: 141.6923, fallbackTemp: -3, fallbackIcon: 'ph ph-snowflake', fallbackDesc: '乾冷微雪', advice: '抵達北海道，出機場前先套上羽絨衣與手套' },
+  sapporo: { city: '札幌市區', lat: 43.0618, lng: 141.3545, fallbackTemp: -2, fallbackIcon: 'ph ph-snowflake', fallbackDesc: '飄雪低溫', advice: '路面易結冰，建議穿著防滑鞋底與發熱衣' },
+  biei:    { city: '美瑛富良野', lat: 43.4934, lng: 142.6140, fallbackTemp: -6, fallbackIcon: 'ph ph-cloud-snow', fallbackDesc: '嚴寒雪景', advice: '山區體感極寒，務必備妥暖暖包、毛帽與圍巾' },
+  otaru:   { city: '小樽港灣', lat: 43.1994, lng: 141.0017, fallbackTemp: -1, fallbackIcon: 'ph ph-snowflake', fallbackDesc: '海風飄雪', advice: '運河與天狗山海風較強，注意頭部與頸部保暖' }
+};
+
+const COUPONS_DATA = [
+  { name: 'Bic Camera', discount: '最高 83 折 (10%+7%)', category: '家電・藥妝' },
+  { name: '唐吉訶德 DONKI', discount: '免稅 10% + 最高 7%', category: '綜合百貨・零食' },
+  { name: '札幌藥妝 サツドラ', discount: '最高 85 折 (10%+5%)', category: '北海道必逛藥妝' },
+  { name: '大丸百貨 / 松坂屋', discount: '最高 85 折 + 美食券', category: '百貨專櫃・伴手禮' },
+  { name: '松本清 / Sundrug', discount: '最高 83 折', category: '連鎖藥妝店' },
+  { name: '鶴羽藥妝 Tsuruha', discount: '最高 83 折', category: '北海道常見藥妝' },
+  { name: 'Edion 愛電王', discount: '最高 83 折', category: '電器・模型玩具' },
+  { name: 'JAPAN DUTY FREE', discount: '最高 85 折', category: '機場免稅店' }
+];
+
+const DEFAULT_ITINERARY = [
+  {
+    day: 1, shortDate: '12/3', fullDate: '2026/12/03', weekday: '週四', jpWeekday: '木',
+    tag: '抵達札幌', enSubtitle: 'Departure to Snow Country', regionKey: 'sapporo',
+    coverPhoto: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sapporo_city_winter.jpg?width=1000',
+    route: '松山 → 東京羽田 → 札幌中央區',
+    stops: [
+      { id: 'd1-1', time: '13:30', duration: '2小時55分鐘', title: '台北松山機場 第一航廈', category: '航班', regionKey: 'taipei', query: '台北松山機場第一航廈', lat: 25.0632, lng: 121.5517, notes: '準備出發前往東京羽田機場，檢查護照、Visit Japan Web QR Code 與隨身保暖衣物。' },
+      { id: 'd1-2', time: '17:25', duration: '2小時50分鐘', title: '東京國際機場 (羽田轉機補貨)', category: '購物', regionKey: 'tokyo', query: '東京國際機場 第2航廈', lat: 35.5494, lng: 139.7798, notes: '• 抵達羽田 18:00 準時搶「札幌 PARCO / APIA」入場券。\n• 18:30–19:45 羽田 T2 地下1樓：ANA FESTA B1 Gift Shop（主力購買點，Chiikawa x ANA 聯名）。' },
+      { id: 'd1-3', time: '20:15', duration: '1小時35分鐘', title: '羽田機場 起飛前往北海道', category: '航班', regionKey: 'tokyo', query: '羽田空港第2ターミナル', lat: 35.5515, lng: 139.7885, notes: '搭乘國內線班機前往新千歲機場（飛行時間約 1 小時 35 分鐘）。' },
+      { id: 'd1-4', time: '21:50', duration: '1小時', title: '新千歲機場', category: '交通', regionKey: 'chitose', query: '新千歲機場', lat: 42.7752, lng: 141.6923, notes: '領取行李後搭乘 JR 快速 Airport 號或機場巴士前往札幌市區。' },
+      { id: 'd1-5', time: '23:43', duration: '住宿休息', title: 'ホテル WBF 札幌中央', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '辦理 Check-in 休息，養足精神迎接隔日的札幌市區漫步。' }
+    ]
+  },
+  {
+    day: 2, shortDate: '12/4', fullDate: '2026/12/04', weekday: '週五', jpWeekday: '金',
+    tag: '聖誕市集', enSubtitle: 'Sapporo Christmas Lights', regionKey: 'sapporo',
+    coverPhoto: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sapporo_White_illumination_29th_-_panoramio_-_t-konno_(2).jpg?width=1000',
+    route: '札幌中央區 (狸小路・慕尼黑聖誕市集)',
+    stops: [
+      { id: 'd2-1', time: '08:00', duration: '出發', title: 'ホテル WBF 札幌中央 出發', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '步行約 4 分鐘即可抵達早餐地點。' },
+      { id: 'd2-2', time: '08:04', duration: '1小時', title: 'びっくりドンキー 狸小路店', category: '美食', regionKey: 'sapporo', query: 'びっくりドンキー 狸小路店', lat: 43.0569, lng: 141.3526, notes: '北海道發源的人氣木盤漢堡排早餐，早晨人少免排隊。' },
+      { id: 'd2-3', time: '09:13', duration: '30分鐘', title: '札幌電視塔', category: '景點', regionKey: 'sapporo', query: '札幌電視塔', lat: 43.0611, lng: 141.3564, notes: '大通公園起點地標，俯瞰大通公園冬季雪景。' },
+      { id: 'd2-4', time: '09:48', duration: '10分鐘', title: '札幌市時計臺', category: '景點', regionKey: 'sapporo', query: '札幌市時計臺', lat: 43.0626, lng: 141.3535, notes: '經典白色木造歷史建築散步留影。' },
+      { id: 'd2-5', time: '10:00', duration: '1小時', title: '札幌三越', category: '購物', regionKey: 'sapporo', query: '札幌三越', lat: 43.0592, lng: 141.3533, notes: '• 10F UNIQLO：發熱木耳袖內搭、薄帽T長袖、手套\n• 10F GU：吉伊卡哇兒童毛衣、套頭帽、聯名襯衫、透膚發熱衣\n• 本館 B2F 千秋庵札幌三越店：「巴里銅鑼」鮮奶油紅豆銅鑼燒' },
+      { id: 'd2-6', time: '11:03', duration: '1小時', title: '札幌 PARCO', category: '購物', regionKey: 'sapporo', query: '札幌PARCO', lat: 43.0586, lng: 141.3531, notes: '• B2：Chiikawa Land（準備 LINE 預約券）\n• 5F–6F：無印良品 MUJI' },
+      { id: 'd2-7', time: '12:10', duration: '1小時', title: 'SHO-RIN すすきの本店 (湯咖哩)', category: '美食', regionKey: 'sapporo', query: 'SHO-RIN すすきの本店 札幌', lat: 43.0547, lng: 141.3540, notes: '札幌人氣湯咖哩名店（薄野本店），濃郁香料湯頭配鮮嫩雞腿與北海道時蔬，冬天吃超暖胃。' },
+      { id: 'd2-8', time: '13:17', duration: '2小時', title: '狸小路商店街', category: '購物', regionKey: 'sapporo', query: '狸小路商店街', lat: 43.0568, lng: 141.3512, notes: '• tnoc 在地保暖服飾（4丁目）\n• KINOTOYA BAKE 極上牛乳霜淇淋\n• 業務超市日本草莓（とちあいか甜度高、淡雪微酸甜）\n• C-pla 扭蛋專門店\n• 新倉屋：艾草糰子 & 醬油糰子' },
+      { id: 'd2-9', time: '17:45', duration: '1小時', title: 'Hyottoko (ひょっとこ) 成吉思汗烤肉', category: '美食', regionKey: 'sapporo', query: 'ひょっとこ 札幌', lat: 43.0478, lng: 141.3547, notes: '已預約 17:45（預訂費 NT$500）。必點鹽味羊肉與冷麵。餐後從中島公園站搭南北線至大通站前往聖誕市集。' },
+      { id: 'd2-10', time: '18:58', duration: '1小時', title: '札幌慕尼黑聖誕市集 & 白色燈樹節', category: '景點', regionKey: 'sapporo', query: '大通公園西2丁目', lat: 43.0604, lng: 141.3545, notes: '大通公園西1–2丁目聖誕市集（11:00–21:00），品嚐熱紅酒與德國香腸；順遊西3–5丁目札幌白色燈樹節（16:30–22:00點燈）。' },
+      { id: 'd2-11', time: '20:14', duration: '1小時', title: 'GELATERIA La Giostra', category: '美食', regionKey: 'sapporo', query: 'GELATERIA La Giostra 札幌', lat: 43.0558, lng: 141.3502, notes: '札幌人氣義式手工冰淇淋，在溫暖室內享受冬季吃冰的儀式感。' },
+      { id: 'd2-12', time: '21:27', duration: '休息', title: 'ホテル WBF 札幌中央', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '返回飯店整理戰利品與休息。' }
+    ]
+  },
+  {
+    day: 3, shortDate: '12/5', fullDate: '2026/12/05', weekday: '週六', jpWeekday: '土',
+    tag: '白戀公園', enSubtitle: 'Snowy Campus & Illumination', regionKey: 'sapporo',
+    coverPhoto: 'https://commons.wikimedia.org/wiki/Special:FilePath/Sapporo_Campus_of_Hokkaido_University_in_winter.jpg?width=1000',
+    route: '中央區 → 北區 → 西區 (白色戀人點燈)',
+    stops: [
+      { id: 'd3-1', time: '08:00', duration: '出發', title: 'ホテル WBF 札幌中央 出發', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '搭地鐵南北線前往北12條站或札幌站方向。' },
+      { id: 'd3-2', time: '09:29', duration: '1小時', title: '北海道大學', category: '景點', regionKey: 'sapporo', query: '北海道大學', lat: 43.0725, lng: 141.3422, notes: '品嚐北大農學院濃郁冰淇淋，漫步中央草坪與白楊木林道雪景。' },
+      { id: 'd3-3', time: '10:53', duration: '1小時', title: '東急百貨店 札幌店', category: '購物', regionKey: 'sapporo', query: 'さっぽろ東急百貨店', lat: 43.0669, lng: 141.3536, notes: '• 7F：UNIQLO 旗艦店（可客製拓印專屬衣服）\n• B1：千秋庵「巴里銅鑼燒」\n• 備註：附近大丸百貨 B1 的「生 Northman」也值得順路購買。' },
+      { id: 'd3-4', time: '11:58', duration: '1小時', title: '札幌 Stellar Place (JR塔百貨)', category: '購物', regionKey: 'sapporo', query: '札幌ステラプレイス', lat: 43.0681, lng: 141.3519, notes: '• 6F：十勝豚丼（午餐推薦）\n• CENTER 5F：SNOOPY TOWN SHOP\n• CENTER 2F：FREAK\'S STORE' },
+      { id: 'd3-5', time: '13:00', duration: '1小時', title: '札幌 APIA 地下街', category: '購物', regionKey: 'sapporo', query: 'アピア 札幌', lat: 43.0674, lng: 141.3508, notes: '• B1：吉伊卡哇醫生（Magical Chiikawa，每天需抽整理券）\n• B1：3COINS 平價日系雜貨' },
+      { id: 'd3-6', time: '14:36', duration: '1小時30分鐘', title: '白色戀人公園', category: '景點', regionKey: 'sapporo', query: '白色戀人公園', lat: 43.0886, lng: 141.2708, notes: '拍攝歐風建築冬季夢幻點燈，可於免費區域選購限定甜點與客製鐵盒。' },
+      { id: 'd3-7', time: '16:09', duration: '1小時', title: '北海道廳舊本廳舍 (紅磚廳舍)', category: '景點', regionKey: 'sapporo', query: '北海道廳舊本廳舍', lat: 43.0639, lng: 141.3479, notes: '經典紅磚歷史建築與白雪相映。' },
+      { id: 'd3-8', time: '17:21', duration: '2小時', title: 'COCONO 薄野 (COCONO SUSUKINO)', category: '購物', regionKey: 'sapporo', query: 'COCONO SUSUKINO', lat: 43.0551, lng: 141.3533, notes: '• 3F 戶外露台：拍攝 Nikka 威士忌招牌夜景\n• B1：人氣烘焙麵包店\n• B2 Daiichi 超市：紅豆麻糬湯、宵夜與草莓補貨' },
+      { id: 'd3-9', time: '20:15', duration: '2小時', title: '牛肉涮涮鍋・壽喜燒專門店 禪', category: '美食', regionKey: 'sapporo', query: '牛しゃぶ・すき焼専門店 禅 札幌', lat: 43.0545, lng: 141.3522, notes: '享用暖呼呼的北海道和牛涮涮鍋與壽喜燒晚餐。' },
+      { id: 'd3-10', time: '22:17', duration: '1小時', title: 'パフェ、珈琲、酒、佐藤本店 / 佐藤堂', category: '美食', regionKey: 'sapporo', query: 'パフェ、珈琲、酒、佐藤', lat: 43.0564, lng: 141.3547, notes: '札幌經典「收尾聖代 (シメパフェ)」名店，推薦開心果與鹽焦糖風味。' },
+      { id: 'd3-11', time: '23:19', duration: '休息', title: 'ホテル WBF 札幌中央', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '返回飯店休息。' }
+    ]
+  },
+  {
+    day: 4, shortDate: '12/6', fullDate: '2026/12/06', weekday: '週日', jpWeekday: '日',
+    tag: '美瑛點燈', enSubtitle: 'Biei & Furano White Horizon', regionKey: 'biei',
+    coverPhoto: 'https://commons.wikimedia.org/wiki/Special:FilePath/Blue_Pond_(234426521).jpeg?width=1000',
+    route: '札幌 → 美瑛町 → 富良野市 (雪國一日遊)',
+    stops: [
+      { id: 'd4-1', time: '11:00', duration: '40分鐘', title: 'ホテル WBF 札幌中央 出發', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '穿上最保暖的防滑靴與發熱衣，準備出發前往美瑛與富良野。' },
+      { id: 'd4-2', time: '11:45', duration: '1小時', title: '大通公園西2丁目 (一日遊集合點)', category: '交通', regionKey: 'sapporo', query: '大通公園西2丁目', lat: 43.0604, lng: 141.3545, notes: '搭乘美瑛富良野冬季一日遊專車出發。' },
+      { id: 'd4-3', time: '15:06', duration: '1小時', title: '四季彩之丘', category: '景點', regionKey: 'biei', query: '四季彩の丘', lat: 43.5852, lng: 142.4631, notes: '一望無際的純白丘陵雪原，可體驗雪上摩托車或雪盆。' },
+      { id: 'd4-4', time: '16:14', duration: '30分鐘', title: '聖誕樹之木 (Christmas Tree)', category: '景點', regionKey: 'biei', query: 'クリスマスツリーの木 美瑛', lat: 43.5625, lng: 142.4375, notes: '佇立在雪原中央的孤獨雲杉，黃昏藍調時刻格外靜謐浪漫。' },
+      { id: 'd4-5', time: '17:12', duration: '30分鐘', title: '白鬚瀑布 (白ひげの滝)', category: '景點', regionKey: 'biei', query: '白ひげの滝', lat: 43.4754, lng: 142.6396, notes: '冬季夜間點燈，鈷藍色美瑛川與白雪冰柱交織。' },
+      { id: 'd4-6', time: '17:47', duration: '30分鐘', title: '白金青池 (青い池)', category: '景點', regionKey: 'biei', query: '白金青い池', lat: 43.4934, lng: 142.6140, notes: '冬季結冰池面打上奇幻藍白燈光秀。' },
+      { id: 'd4-7', time: '19:06', duration: '40分鐘', title: '森林精靈露台 (Ningle Terrace)', category: '景點', regionKey: 'biei', query: 'ニングルテラス 富良野', lat: 43.3247, lng: 142.3578, notes: '新富良野王子飯店旁的森林小木屋群，雪夜點燈宛如靜謐童話村。' },
+      { id: 'd4-8', time: '22:06', duration: '休息', title: 'ホテル WBF 札幌中央', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '返回札幌飯店泡澡暖身休息。' }
+    ]
+  },
+  {
+    day: 5, shortDate: '12/7', fullDate: '2026/12/07', weekday: '週一', jpWeekday: '月',
+    tag: 'T38展望', enSubtitle: 'Slow Morning Over the City', regionKey: 'sapporo',
+    coverPhoto: 'https://commons.wikimedia.org/wiki/Special:FilePath/JR_Tower_from_a_view_of_Hokkaido_University.jpg?width=1000',
+    route: '札幌中央區 (高空展望・甜點手帖)',
+    stops: [
+      { id: 'd5-1', time: '08:00', duration: '1小時', title: 'ホテル WBF 札幌中央 出發', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '悠閒早晨出發前往札幌車站。' },
+      { id: 'd5-2', time: '09:08', duration: '1小時', title: 'JR 塔展望室 T38', category: '景點', regionKey: 'sapporo', query: 'JRタワー展望室 T38', lat: 43.0686, lng: 141.3508, notes: '位於 JR 塔 38 樓（高度 160 公尺），360 度俯瞰札幌銀白棋盤街景。' },
+      { id: 'd5-3', time: '10:18', duration: '1小時', title: '夜間芭菲專賣店 Parfaiteria PaL', category: '美食', regionKey: 'sapporo', query: 'パフェテリア パル 札幌', lat: 43.0558, lng: 141.3531, notes: '聖代名店備忘（提醒：PaL 通常為晚間營業，可點擊右上角編輯鈕調整時間）。' },
+      { id: 'd5-4', time: '11:23', duration: '休息', title: 'ホテル WBF 札幌中央', category: '住宿', regionKey: 'sapporo', query: 'Hotel WBF Sapporo Chuo', lat: 43.0574, lng: 141.3563, notes: '下午彈性安排咖啡廳小憩、市區散步或補眠。' }
+    ]
+  },
+  {
+    day: 6, shortDate: '12/8', fullDate: '2026/12/08', weekday: '週二', jpWeekday: '火',
+    tag: '小樽漫步', enSubtitle: 'Otaru Canal & Glassworks', regionKey: 'otaru',
+    coverPhoto: 'https://commons.wikimedia.org/wiki/Special:FilePath/Otaru_canal.jpg?width=1000',
+    route: '札幌中央區 → 小樽市 (運河・甜點・天狗山)',
+    stop
