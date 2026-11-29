@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>北海道冬旅手帳 · 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/@phosphor-icons/web"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script>
+if(typeof tailwind!=='undefined'){tailwind.config={theme:{extend:{fontFamily:{serif:['"Noto Serif TC"','serif'],editorial:['"Cormorant Garamond"','"Noto Serif TC"','serif'],sans:['"Plus Jakarta Sans"','"Noto Sans TC"','sans-serif'],num:['"Plus Jakarta Sans"','sans-serif']},colors:{cream:{bg:'#F8F4EC',paper:'#FDFBF7',beige:'#F1EAE0'},oat:{light:'#EAE2D6',DEFAULT:'#DDD2C2',dark:'#C9BBAE'},coffee:{light:'#9B8977',mid:'#7A6858',dark:'#46382E',deep:'#332820'},mist:{50:'#F2F6F8',100:'#E4EDF1',200:'#CBDCE4',400:'#8FAAC0',500:'#7492A8',600:'#5C798F'}}}}}}
+</script>
+<style>
+body{font-family:"Plus Jakarta Sans","Noto Sans TC",sans-serif;background:#F8F4EC radial-gradient(rgba(155,137,119,.08) 1px,transparent 0) 0 0/24px 24px;color:#46382E;-webkit-tap-highlight-color:transparent}
+.no-scrollbar::-webkit-scrollbar{display:none}.no-scrollbar{-ms-overflow-style:none;scrollbar-width:none}
+.techo-card{background:#FDFBF7;border:1px solid #EAE2D6;box-shadow:0 4px 20px -6px rgba(70,56,46,.05)}
+.leaflet-tile-pane{filter:sepia(22%) saturate(72%) brightness(102%) contrast(94%)}
+.custom-map-pin{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:#7492A8;color:#FDFBF7;font:600 11px "Plus Jakarta Sans",sans-serif;border:2px solid #FDFBF7;box-shadow:0 3px 10px rgba(70,56,46,.22)}
+.custom-map-pin.active-pin{background:#46382E;transform:scale(1.2);z-index:999!important}
+.user-gps-marker{position:relative;width:22px;height:22px;display:flex;align-items:center;justify-content:center}
+.user-gps-dot{width:12px;height:12px;border-radius:9999px;background:#5C798F;border:2.5px solid #FDFBF7;z-index:2}
+.user-gps-pulse{position:absolute;width:32px;height:32px;border-radius:9999px;background:rgba(116,146,168,.32);animation:gps 2.2s infinite}
+@keyframes gps{0%{transform:scale(.5);opacity:.85}100%{transform:scale(1.5);opacity:0}}
+.line-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.drag-handle{touch-action:none;cursor:grab}.sortable-ghost{opacity:.35;background:#F1EAE0!important;border:1.5px dashed #8FAAC0!important}
+</style>
+</head>
+<body class="antialiased">
+<div id="app" class="min-h-screen flex flex-col pb-24 lg:pb-12"></div>
+<div id="toast-box" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-coffee-deep/95 text-cream-paper px-4 py-2.5 rounded-full shadow-lg items-center gap-3 text-xs backdrop-blur-md"><span id="toast-msg"></span><button id="toast-undo" class="hidden text-mist-200 underline">復原</button></div>
+<div id="modal-root"></div>
+<script>
+const SK='hokkaido_cream_journal_2026_v2',SPK='hokkaido_cream_split_2026_v2',CK='hokkaido_cream_checklist_2026_v1';
+const TABS=[['itinerary','每日手帳','ph ph-notebook'],['map','地圖導航','ph ph-map-trifold'],['split','旅費分帳','ph ph-currency-jpy'],['wallet','清單優惠','ph ph-shopping-bag']];
+const CATS=['景點','美食','購物','住宿','航班','交通'],CTYPES=['必買伴手禮','服飾雜貨','必吃美食','超商必買'];
+const WIKI=f=>https://commons.wikimedia.org/wiki/Special:FilePath/${f}?width=1000;
+const WBF='Hotel WBF Sapporo Chuo',HND='Haneda Excel Hotel Tokyu';
+const WN={
+taipei:{city:'台北松山',lat:25.0632,lng:121.5517,t:20,ic:'ph ph-cloud-sun',d:'舒適多雲',a:'台灣出發輕便洋蔥式穿搭即可'},
+tokyo:{city:'東京羽田',lat:35.5494,lng:139.7798,t:11,ic:'ph ph-sun',d:'晴朗微涼',a:'東京約 11°C，轉機逛街建議穿保暖外套'},
+chitose:{city:'新千歲',lat:42.7752,lng:141.6923,t:-3,ic:'ph ph-snowflake',d:'乾冷微雪',a:'抵達北海道，出機場前先套上羽絨衣與手套'},
+sapporo:{city:'札幌市區',lat:43.0618,lng:141.3545,t:-2,ic:'ph ph-snowflake',d:'飄雪低溫',a:'路面易結冰，建議穿著防滑鞋底與發熱衣'},
+biei:{city:'美瑛富良野',lat:43.4934,lng:142.614,t:-6,ic:'ph ph-cloud-snow',d:'嚴寒雪景',a:'山區體感極寒，務必備妥暖暖包、毛帽與圍巾'},
+otaru:{city:'小樽港灣',lat:43.1994,lng:141.0017,t:-1,ic:'ph ph-snowflake',d:'海風飄雪',a:'運河與天狗山海風較強，注意頭頸部保暖'}
+};
+const COUPONS=[
+['Bic Camera','最高 83 折 (10%+7%)','家電・藥妝'],['唐吉訶德 DONKI','免稅 10% + 最高 7%','綜合百貨・零食'],
+['札幌藥妝 サツドラ','最高 85 折 (10%+5%)','北海道必逛藥妝'],['大丸百貨 / 松坂屋','最高 85 折 + 美食券','百貨專櫃・伴手禮'],
+['松本清 / Sundrug','最高 83 折','連鎖藥妝店'],['鶴羽藥妝 Tsuruha','最高 83 折','北海道常見藥妝'],
+['Edion 愛電王','最高 83 折','電器・模型玩具'],['JAPAN DUTY FREE','最高 85 折','機場免稅店']
+];
+const DEF_CHK=[
+['chk-1','發熱木耳袖內搭、薄帽T、手套','服飾雜貨','札幌三越','10F UNIQLO'],
+['chk-2','吉伊卡哇兒童毛衣、套頭帽、聯名襯衫、透膚發熱衣','服飾雜貨','札幌三越','10F GU'],
+['chk-3','千秋庵「巴里銅鑼」鮮奶油紅豆銅鑼燒','必吃美食','札幌三越','本館 B2F（東急 B1、新千歲 2F 也有）'],
+['chk-4','Chiikawa Land 札幌限定周邊','服飾雜貨','札幌 PARCO','B2（記得準備 LINE 預約券）'],
+['chk-5','tnoc 北海道在地保暖服飾','服飾雜貨','狸小路','狸小路 4 丁目'],
+['chk-6','KINOTOYA BAKE 極上牛乳霜淇淋','必吃美食','狸小路','香濃北海道牛乳必吃'],
+['chk-7','日本草莓（とちあいか / 淡雪）','超商必買','狸小路','業務超市：とちあいか超甜、淡雪微酸甜'],
+['chk-8','新倉屋 艾草糰子 & 醬油糰子','必吃美食','狸小路','冬天熱熱吃超療癒'],
+['chk-9','生 Northman 紅豆鮮奶油派','必吃美食','札幌站・東急','大丸百貨 B1，去小樽前可順路買'],
+['chk-10','吉伊卡哇美味本舖 小樽限定周邊與和菓子','必買伴手禮','小樽','ちいかわもぐもぐ本舗 小樽店'],
+['chk-11','北菓樓 夢不思議大泡芙 & 開拓米果','必吃美食','小樽','小樽本館現灌泡芙必吃'],
+['chk-12','六花亭 藍莓/巧克力夾心 & 蘭姆葡萄奶油夾心','必買伴手禮','小樽','學長招牌！2F 點甜點 +¥150 咖啡免費續杯'],
+['chk-13','Chiikawa x ANA 聯名限定商品','必買伴手禮','機場免稅','羽田 T2 B1 / 新千歲 2F ANA FESTA'],
+['chk-14','Seicomart 熱廚現做豬排丼 & 北海道鮮乳布丁','超商必買','北海道超商','北海道限定超商，熱廚炸物與哈密瓜冰必試'],
+['chk-15','Lawson 濃厚生奶油捲 & 炸雞君','超商必買','北海道超商','宵夜點心首選，草莓季常有限定口味'],
+['chk-16','7-11 焦糖布丁 & 紅豆麻糬湯','超商必買','北海道超商','COCONO B2 Daiichi 超市也可補貨宵夜']
+].map(([id,title,type,place,note])=>({id,title,type,place,note,imageUrl:'',done:false}));
+​const mkS=a=>a.map(([id,time,duration,title,category,regionKey,query,lat,lng,notes])=>({id,time,duration,title,category,regionKey,query,lat,lng,notes}));
+const DEF_ITIN=[
+{day:1,shortDate:'12/3',fullDate:'2026/12/03',weekday:'週四',jpWeekday:'木',tag:'抵達札幌',enSubtitle:'Departure to Snow Country',regionKey:'sapporo',coverPhoto:WIKI('Sapporo_city_winter.jpg'),route:'松山 → 東京羽田 → 札幌中央區',stops:mkS([
+['d1-1','13:30','2小時55分鐘','台北松山機場 第一航廈','航班','taipei','台北松山機場第一航廈',25.0632,121.5517,'準備出發前往羽田，檢查護照、VJW QR Code 與保暖衣物。'],
+['d1-2','17:25','2小時50分鐘','東京國際機場 (羽田轉機補貨)','購物','tokyo','東京國際機場 第2航廈',35.5494,139.7798,'• 18:00 準時搶「札幌 PARCO / APIA」入場券。\n• 18:30–19:45 羽田 T2 B1：ANA FESTA Gift Shop（Chiikawa x ANA）。'],
+['d1-3','20:15','1小時35分鐘','羽田機場 起飛前往北海道','航班','tokyo','羽田空港第2ターミナル',35.5515,139.7885,'搭乘國內線前往新千歲機場。'],
+['d1-4','21:50','1小時','新千歲機場','交通','chitose','新千歲機場',42.7752,141.6923,'領行李後搭 JR 快速 Airport 號或巴士前往札幌。'],
+['d1-5','23:43','住宿休息','ホテル WBF 札幌中央','住宿','sapporo',WBF,43.0574,141.3563,'Check-in 休息，迎接隔日札幌市區漫步。']
+])},
+{day:2,shortDate:'12/4',fullDate:'2026/12/04',weekday:'週五',jpWeekday:'金',tag:'聖誕市集',enSubtitle:'Sapporo Christmas Lights',regionKey:'sapporo',coverPhoto:WIKI('Sapporo_White_illumination_29th_-panoramio-t-konno(2).jpg'),route:'札幌中央區 (狸小路・慕尼黑聖誕市集)',stops:mkS([
+['d2-1','08:00','出發','ホテル WBF 札幌中央 出發','住宿','sapporo',WBF,43.0574,141.3563,'步行約 4 分鐘抵達早餐地點。'],
+['d2-2','08:04','1小時','びっくりドンキー 狸小路店','美食','sapporo','びっくりドンキー 狸小路店',43.0569,141.3526,'北海道人氣木盤漢堡排早餐，早上免排隊。'],
+['d2-3','09:13','30分鐘','札幌電視塔','景點','sapporo','札幌電視塔',43.0611,141.3564,'大通公園起點地標，俯瞰冬季雪景。'],
+['d2-4','09:48','10分鐘','札幌市時計臺','景點','sapporo','札幌市時計臺',43.0626,141.3535,'經典白色木造歷史建築留影。'],
+['d2-5','10:00','1小時','札幌三越','購物','sapporo','札幌三越',43.0592,141.3533,'• 10F UNIQLO：發熱內搭、薄帽T、手套\n• 10F GU：吉伊卡哇毛衣、套頭帽、聯名襯衫\n• B2F 千秋庵：巴里銅鑼燒'],
+['d2-6','11:03','1小時','札幌 PARCO','購物','sapporo','札幌PARCO',43.0586,141.3531,'• B2：Chiikawa Land（準備 LINE 預約券）\n• 5F–6F：無印良品 MUJI'],
+['d2-7','12:10','1小時','SHO-RIN すすきの本店 (湯咖哩)','美食','sapporo','SHO-RIN すすきの本店 札幌',43.0547,141.354,'札幌人氣湯咖哩名店（薄野本店），香料湯頭配鮮嫩雞腿與時蔬超暖胃。'],
+['d2-8','13:17','2小時','狸小路商店街','購物','sapporo','狸小路商店街',43.0568,141.3512,'• tnoc 服飾（4丁目）• KINOTOYA 霜淇淋\n• 業務超市草莓 • C-pla 扭蛋 • 新倉屋糰子'],
+['d2-9','17:45','1小時','Hyottoko (ひょっとこ) 成吉思汗烤肉','美食','sapporo','ひょっとこ 札幌',43.0478,141.3547,'已預約 17:45（訂金 NT$500）。必點鹽味羊肉與冷麵。餐後搭南北線至大通站。'],
+['d2-10','18:58','1小時','札幌慕尼黑聖誕市集 & 白色燈樹節','景點','sapporo','大通公園西2丁目',43.0604,141.3545,'西1–2丁目聖誕市集（11:00–21:00）熱紅酒；西3–5丁目白色燈樹節（16:30–22:00）。'],
+['d2-11','20:14','1小時','GELATERIA La Giostra','美食','sapporo','GELATERIA La Giostra 札幌',43.0558,141.3502,'札幌人氣義式手工冰淇淋。'],
+['d2-12','21:27','休息','ホテル WBF 札幌中央','住宿','sapporo',WBF,43.0574,141.3563,'返回飯店整理戰利品。']
+])},
+{day:3,shortDate:'12/5',fullDate:'2026/12/05',weekday:'週六',jpWeekday:'土',tag:'白戀公園',enSubtitle:'Snowy Campus & Illumination',regionKey:'sapporo',coverPhoto:WIKI('Sapporo_Campus_of_Hokkaido_University_in_winter.jpg'),route:'中央區 → 北區 → 西區 (白色戀人點燈)',stops:mkS([
+['d3-1','08:00','出發','ホテル WBF 札幌中央 出發','住宿','sapporo',WBF,43.0574,141.3563,'搭南北線往北12條站/札幌站。'],
+['d3-2','09:29','1小時','北海道大學','景點','sapporo','北海道大學',43.0725,141.3422,'農學院冰淇淋、中央草坪與白楊木雪景。'],
+['d3-3','10:53','1小時','東急百貨店 札幌店','購物','sapporo','さっぽろ東急百貨店',43.0669,141.3536,'• 7F UNIQLO 客製拓印 • B1 千秋庵巴里銅鑼\n• 附近大丸 B1「生 Northman」可順路買。'],
+['d3-4','11:58','1小時','札幌 Stellar Place (JR塔百貨)','購物','sapporo','札幌ステラプレイス',43.0681,141.3519,'• 6F 十勝豚丼 • 5F SNOOPY TOWN • 2F FREAK'S STORE'],
+['d3-5','13:00','1小時','札幌 APIA 地下街','購物','sapporo','アピア 札幌',43.0674,141.3508,'• B1 吉伊卡哇醫生（需每日抽整理券）• 3COINS'],
+['d3-6','14:36','1小時30分鐘','白色戀人公園','景點','sapporo','白色戀人公園',43.0886,141.2708,'拍攝歐風建築冬季夢幻點燈，選購限定甜點。'],
+['d3-7','16:09','1小時','北海道廳舊本廳舍 (紅磚廳舍)','景點','sapporo','北海道廳舊本廳舍',43.0639,141.3479,'經典紅磚歷史建築與白雪相映。'],
+['d3-8','17:21','2小時','COCONO 薄野 (COCONO SUSUKINO)','購物','sapporo','COCONO SUSUKINO',43.0551,141.3533,'• 3F 露台拍 Nikka 招牌夜景 • B1 麵包店 • B2 Daiichi 超市'],
+['d3-9','20:15','2小時','牛肉涮涮鍋・壽喜燒專門店 禪','美食','sapporo','牛しゃぶ・すき焼専門店 禅 札幌',43.0545,141.3522,'北海道和牛涮涮鍋與壽喜燒晚餐。'],
+['d3-10','22:17','1小時','パフェ、珈琲、酒、佐藤本店 / 佐藤堂','美食','sapporo','パフェ、珈琲、酒、佐藤',43.0564,141.3547,'札幌經典收尾聖代，推薦開心果與鹽焦糖。'],
+['d3-11','23:19','休息','ホテル WBF 札幌中央','住宿','sapporo',WBF,43.0574,141.3563,'返回飯店休息。']
+])},
+{day:4,shortDate:'12/6',fullDate:'2026/12/06',weekday:'週日',jpWeekday:'日',tag:'美瑛點燈',enSubtitle:'Biei & Furano White Horizon',regionKey:'biei',coverPhoto:WIKI('Blue_Pond_(234426521).jpeg'),route:'札幌 → 美瑛町 → 富良野市 (雪國一日遊)',stops:mkS([
+['d4-1','11:00','40分鐘','ホテル WBF 札幌中央 出發','住宿','sapporo',WBF,43.0574,141.3563,'穿上最保暖的防滑靴與發熱衣。'],
+['d4-2','11:45','1小時','大通公園西2丁目 (一日遊集合點)','交通','sapporo','大通公園西2丁目',43.0604,141.3545,'搭乘美瑛富良野冬季一日遊專車出發。'],
+['d4-3','15:06','1小時','四季彩之丘','景點','biei','四季彩の丘',43.5852,142.4631,'純白丘陵雪原，可體驗雪上摩托車或雪盆。'],
+['d4-4','16:14','30分鐘','聖誕樹之木 (Christmas Tree)','景點','biei','クリスマスツリーの木 美瑛',43.5625,142.4375,'雪原中央的孤獨雲杉，黃昏藍調時刻超浪漫。'],
+['d4-5','17:12','30分鐘','白鬚瀑布 (白ひげの滝)','景點','biei','白ひげの滝',43.4754,142.6396,'冬季夜間點燈，鈷藍色美瑛川與冰柱交織。'],
+['d4-6','17:47','30分鐘','白金青池 (青い池)','景點','biei','白金青い池',43.4934,142.614,'冬季結冰池面奇幻藍白燈光秀。'],
+['d4-7','19:06','40分鐘','森林精靈露台 (Ningle Terrace)','景點','biei','ニングルテラス 富良野',43.3247,142.3578,'森林小木屋群雪夜點燈宛如童話村。'],
+['d4-8','22:06','休息','ホテル WBF 札幌中央','住宿','sapporo',WBF,43.0574,141.3563,'返回札幌飯店泡澡暖身休息。']
+])},
+{day:5,shortDate:'12/7',fullDate:'2026/12/07',weekday:'週一',jpWeekday:'月',tag:'T38展望',enSubtitle:'Slow Morning Over the City',regionKey:'sapporo',coverPhoto:WIKI('JR_Tower_from_a_view_of_Hokkaido_University.jpg'),route:'札幌中央區 (高空展望・甜點手帖)',stops:mkS([
+['d5-1','08:00','1小時','ホテル WBF 札幌中央 出發','住宿','sapporo',WBF,43.0574,141.3563,'悠閒早晨出發前往札幌車站。'],
+['d5-2','09:08','1小時','JR 塔展望室 T38','景點','sapporo','JRタワー展望室 T38',43.0686,141.3508,'38樓高空 360 度俯瞰札幌銀白街景。'],
+['d5-3','10:18','1小時','夜間芭菲專賣店 Parfaiteria PaL','美食','sapporo','パフェテリア パル 札幌',43.0558,141.3531,'提醒：PaL 通常為晚間營業，可點擊編輯調整時間。'],
+['d5-4','11:23','休息','ホテル WBF 札幌中央','住宿','sapporo',WBF,43.0574,141.3563,'下午彈性安排咖啡廳小憩或補眠。']
+])},
+{day:6,shortDate:'12/8',fullDate:'2026/12/08',weekday:'週二',jpWeekday:'火',tag:'小樽漫步',enSubtitle:'Otaru Canal & Glassworks',regionKey:'otaru',coverPhoto:WIKI('Otaru_canal.jpg'),route:'札幌中央區 → 小樽市 (運河・甜點・天狗山)',stops:mkS([
+['d6-1','08:00','1小時','ホテル WBF 札幌中央 出發','住宿','sapporo',WBF,43.0574,141.3563,'搭 JR 前可順路先去「大丸百貨 B1」買生 Northman。'],
+['d6-2','10:01','1小時','Chiikawa Mogumogu Honpo 小樽店','購物','otaru','ちいかわもぐもぐ本舗 小樽店',43.1924,141.0068,'吉伊卡哇美味本舖小樽店，限定周邊與和菓子必逛。'],
+['d6-3','11:02','30分鐘','北菓樓 小樽本館','美食','otaru','北菓楼 小樽本館',43.1931,141.0056,'現灌夢不思議大泡芙、妖精之森年輪蛋糕、開拓米果。'],
+['d6-4','12:14','30分鐘','小樽運河','景點','otaru','小樽運河',43.1994,141.0017,'復古紅磚倉庫與白雪運河沿岸合影。'],
+['d6-5','12:56','30分鐘','六花亭 小樽運河店','美食','otaru','六花亭 小樽運河店',43.1928,141.0061,'• 藍莓/巧克力夾心、蘭姆葡萄夾心（學長招牌）\n• 2F 點甜點只要 ¥150 咖啡免費續杯。'],
+['d6-6','13:29','1小時','北一硝子 Cafe (北一廳)','美食','otaru','北一ホール 小樽',43.1916,141.0076,'167 盞手工煤油燈復古咖啡廳，推皇家奶茶霜淇淋。'],
+['d6-7','14:34','1小時','LeTAO 總店 (小樽洋菓子舗ルタオ本店)','美食','otaru','ルタオ本店 小樽',43.1904,141.0085,'雙層起司蛋糕，可上頂樓免費展望台俯瞰堺町通。'],
+['d6-8','15:18','1小時','市立小樽美術館','景點','otaru','市立小樽美術館',43.1965,140.9998,'欣賞小樽在地藝術展覽，順便室內避寒。'],
+['d6-9','17:17','1小時','小樽天狗山觀景台','景點','otaru','小樽天狗山ロープウエイ',43.1731,140.9746,'搭纜車登頂欣賞北海道三大夜景之一。'],
+['d6-10','20:24','休息','ホテル WBF 札幌中央','住宿','sapporo',WBF,43.0574,141.3563,'搭 JR 返回札幌市區飯店休息。']
+])},
+{day:7,shortDate:'12/9',fullDate:'2026/12/09',weekday:'週三',jpWeekday:'水',tag:'自由留白',enSubtitle:'Unscheduled Winter Wandering',regionKey:'sapporo',coverPhoto:WIKI('Hokkaido_University_in_Winter_-_panoramio.jpg'),route:'札幌自由活動日 (彈性探索 / 補貨)',stops:[]},
+{day:8,shortDate:'12/10',fullDate:'2026/12/10',weekday:'週四',jpWeekday:'木',tag:'返程羽田',enSubtitle:'Farewell Hokkaido',regionKey:'chitose',coverPhoto:WIKI('Snowing_Shin-Chitose_Airport_20090220.JPG'),route:'札幌中央區 → 新千歲機場 → 東京羽田',stops:mkS([
+['d8-1','08:00','1小時','ホテル WBF 札幌中央 退房','住宿','sapporo',WBF,43.0574,141.3563,'退房後可先寄放行李再去吃早午餐。'],
+['d8-2','09:10','1小時','ESPRESSO D WORKS COCONO 薄野店','美食','sapporo','ESPRESSO D WORKS COCONO SUSUKINO',43.0551,141.3533,'招牌舒芙蕾鬆餅與現烤吐司早午餐。'],
+['d8-3','19:54','3小時','新千歲機場','購物','chitose','新千歲機場',42.7752,141.6923,'• 20:00 前衝國內線 2F ANA FESTA（20:30 關門）\n• 國內線 2F 千秋庵生奶油餅（至 20:00）。'],
+['d8-4','00:39','1小時','東京國際機場 (羽田機場)','航班','tokyo','東京國際機場',35.5494,139.7798,'深夜飛抵羽田機場，步行前往航廈直結飯店。'],
+['d8-5','01:52','住宿休息','東急羽田卓越大飯店','住宿','tokyo',HND,35.5512,139.7876,'羽田 T2 出發大廳旁，快速入住休息。']
+])},
+{day:9,shortDate:'12/11',fullDate:'2026/12/11',weekday:'週五',jpWeekday:'金',tag:'回台北',enSubtitle:'Homeward Bound',regionKey:'taipei',coverPhoto:WIKI('The_night_view_of_Haneda_Airport,Terminal_2(3532964737).jpg'),route:'東京羽田機場 → 台北松山機場',stops:mkS([
+['d9-1','08:09','1小時','東急羽田卓越大飯店 退房','住宿','tokyo',HND,35.5512,139.7876,'辦理退房前往國際線報到。'],
+['d9-2','09:22','4小時5分鐘','東京國際機場 (免稅店最後補貨)','購物','tokyo','東京國際機場',35.5494,139.7798,'10:30–12:10 T2 國際線管制區 TIAT DUTY FREE SOUVENIR 最後補貨！'],
+['d9-3','15:57','平安返家','台北松山機場 第一航廈','航班','taipei','台北松山機場第一航廈',25.0632,121.5517,'帶著滿滿戰利品與雪景回憶平安返家。']
+])}
+];
+const S={itinerary:[],activeDay:1,tab:'itinerary',wTab:'checklist',showMap:true,selId:null,expN:{},wCache:{},wLoad:false,loc:null,gpsLoad:false,rates:{JPY:.207,TWD:1,USD:32.4,KRW:.0235,EUR:34.8},rLoad:false,cCur:'JPY',cAmt:5500,cTax:false,trv:['我','學長'],exps:[{id:'exp-1',day:2,title:'Hyottoko 鹽味羊肉訂金',currency:'TWD',amount:500,twdAmount:500,payer:'我',splitMode:'all'}],chk:[],cType:'全部',cPlace:'全部',hideDone:false,lastDel:null};
+let map,mLay,pLay,gLay,gWatch=null,tTimer=null,sortInst=null;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&','<':'<','>':'>','"':'"',"'":'''}[m]));
+const curDay=()=>S.itinerary.find(d=>d.day===S.activeDay)||S.itinerary[0];
+const saveI=()=>{try{localStorage.setItem(SK,JSON.stringify(S.itinerary))}catch(e){}};
+const saveSp=()=>{try{localStorage.setItem(SPK,JSON.stringify({exchangeRates:S.rates,travelers:S.trv,expenses:S.exps}))}catch(e){}};
+const saveC=()=>{try{localStorage.setItem(CK,JSON.stringify(S.chk))}catch(e){}};
+​function loadAll(){
+try{const p=JSON.parse(localStorage.getItem(SK));if(Array.isArray(p)&&p.length=9){const d27=p[1]?.stops?.find(x=>x.id='d2-7'&&x.title.includes('千歳鶴'));if(d27)Object.assign(d27,DEF_ITIN[1].stops[6]);p.forEach((d,i)=>{const df=DEF_ITIN[i];if(df&&(!d.coverPhoto||d.coverPhoto.includes('unsplash')||d.coverPhoto.includes('Snow_Story')))d.coverPhoto=df.coverPhoto});S.itinerary=p}}catch(e){}
+if(S.itinerary.length!==9)S.itinerary=JSON.parse(JSON.stringify(DEF_ITIN));
+try{const p=JSON.parse(localStorage.getItem(SPK));if(p){if(p.exchangeRates)Object.assign(S.rates,p.exchangeRates);if(p.travelers?.length>=2)S.trv=p.travelers;if(Array.isArray(p.expenses))S.exps=p.expenses}}catch(e){}
+try{const p=JSON.parse(localStorage.getItem(CK));if(Array.isArray(p)&&p.length)S.chk=p}catch(e){}
+if(!S.chk.length)S.chk=JSON.parse(JSON.stringify(DEF_CHK));
+}
+​const getW=k=>{const n=WN[k]||WN.sapporo;return S.wCache[k]||{city:n.city,temp:n.t,iconClass:n.ic,desc:n.d,advice:n.a}};
+const distKm=(a,b,c,d)=>{const R=6371,x=(c-a)Math.PI/180,y=(d-b)Math.PI/180,h=Math.sin(x/2)2+Math.cos(aMath.PI/180)Math.cos(cMath.PI/180)Math.sin(y/2)2;return 2RMath.atan2(Math.sqrt(h),Math.sqrt(1-h))};
+const distTxt=s=>{if(!S.loc||!s.lat||!s.lng)return'';const d=distKm(S.loc.lat,S.loc.lng,s.lat,s.lng);return d<1?${Math.round(d*1000)}m:${d.toFixed(1)}km};
+const navCur=s=>{const dst=(s.lat&&s.lng)?${s.lat},${s.lng}:encodeURIComponent(s.query||s.title);returnhttps://www.google.com/maps/dir/?api=1&${S.loc?origin={S.loc.lat},{S.loc.lng}&:''}destination=${dst}&travelmode=transit};
+const navPrev=(s,i)=>{const dst=encodeURIComponent(s.query||s.title),p=curDay().stops[i-1];return p?https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(p.query||p.title)}&destination=${dst}&travelmode=transit:https://www.google.com/maps/search/?api=1&query=${dst}};
+const fullUrl=()=>{const st=curDay().stops;if(!st.length)return'#';if(st.length===1)returnhttps://www.google.com/maps/search/?api=1&query=${encodeURIComponent(st[0].query||st[0].title)};const o=encodeURIComponent(st[0].query||st[0].title),d=encodeURIComponent(st[st.length-1].query||st[st.length-1].title),m=st.slice(1,-1).slice(0,8).map(s=>encodeURIComponent(s.query||s.title)).join('|');returnhttps://www.google.com/maps/dir/?api=1&origin=${o}&destination=${d}&travelmode=transit${m?'&waypoints='+m:''}};
+const catCls=c=>({景點:'bg-mist-50 text-mist-600 border-mist-200',美食:'bg-[#F6EFE6] text-[#8A684C] border-[#E5D5C3]',購物:'bg-[#F5ECEB] text-[#8E6563] border-[#E4D1CF]',住宿:'bg-cream-beige text-coffee-mid border-oat',航班:'bg-[#EEF3F6] text-[#5B7486] border-[#D4E0E8]',交通:'bg-[#F0F3EE] text-[#647560] border-[#DAE2D7]'})[c]||'bg-cream-beige text-coffee-mid border-oat-light';
+const chkCls=t=>({必買伴手禮:'bg-[#F5ECEB] text-[#8E6563] border-[#E4D1CF]',服飾雜貨:'bg-mist-50 text-mist-600 border-mist-200',必吃美食:'bg-[#F6EFE6] text-[#8A684C] border-[#E5D5C3]',超商必買:'bg-[#F0F3EE] text-[#647560] border-[#DAE2D7]'})[t]||'bg-cream-beige text-coffee-mid';
+const linkedChk=s=>{const t=(s.title||'').toLowerCase();return S.chk.filter(i=>{const p=(i.place||'').toLowerCase();return p&&(t.includes(p)||(p.includes('三越')&&t.includes('三越'))||(p.includes('parco')&&t.includes('parco'))||(p.includes('狸小路')&&t.includes('狸小路'))||((p.includes('東急')||p.includes('札幌站'))&&(t.includes('東急')||t.includes('stellar')||t.includes('apia')))||(p.includes('小樽')&&(t.includes('小樽')||t.includes('北菓')||t.includes('六花亭')||t.includes('letao')))||(p.includes('機場')&&(t.includes('羽田')||t.includes('新千歲')||t.includes('東京國際機場')))||(p.includes('超商')&&t.includes('cocono')))})};
+​function toast(m,undo=false){
+const b=('toast-box');('toast-msg').textContent=m;$('toast-undo').classList.toggle('hidden',!undo);
+b.classList.remove('hidden');b.classList.add('flex');clearTimeout(tTimer);
+tTimer=setTimeout(()=>{b.classList.add('hidden');b.classList.remove('flex')},undo?4500:2600);
+}
+async function fetchW(msg=false){
+S.wLoad=true;render();
+await Promise.all(Object.entries(WN).map(async([k,n])=>{try{const r=await fetch(https://api.open-meteo.com/v1/forecast?latitude=${n.lat}&longitude=${n.lng}&current_weather=true&timezone=auto);if(r.ok){const d=await r.json(),c=d?.current_weather?.weathercode;if(d?.current_weather){const ic=c=0?'ph ph-sun':c<=2?'ph ph-cloud-sun':c=3?'ph ph-cloud':c>=71?'ph ph-snowflake':'ph ph-cloud-rain',ds=c=0?'晴朗':c<=2?'晴時多雲':c=3?'陰天':c>=71?'降雪飄雪':'有雨';S.wCache[k]={city:n.city,temp:Math.round(d.current_weather.temperature),iconClass:ic,desc:ds,advice:n.a}}}}catch(e){}}));
+S.wLoad=false;render();if(msg)toast('已更新各地即時氣溫');
+}
+async function fetchRates(msg=false){
+S.rLoad=true;render();
+try{const r=await fetch('https://open.er-api.com/v6/latest/TWD');if(r.ok){const d=await r.json();if(d?.rates){['JPY','USD','KRW','EUR'].forEach(c=>{if(d.rates[c])S.rates[c]=Number((1/d.rates[c]).toFixed(c==='USD'||c==='EUR'?2:4))});saveSp();if(msg)toast(已更新匯率：1 JPY = ${S.rates.JPY} TWD)}}}catch(e){if(msg)toast('使用離線匯率，可手動微調')}
+S.rLoad=false;render();
+}
+function locateUser(fly=false){
+if(!('geolocation' in navigator)){if(fly)toast('瀏覽器不支援 GPS');return}
+S.gpsLoad=true;render();
+navigator.geolocation.getCurrentPosition(p=>{
+S.gpsLoad=false;S.loc={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};render();
+if(fly&&map){map.setView([p.coords.latitude,p.coords.longitude],15,{animate:true});toast('已定位目前位置')}
+},()=>{S.gpsLoad=false;render();if(fly)toast('無法取得定位，請開啟位置權限')},{enableHighAccuracy:true,timeout:10000});
+if(gWatch===null)gWatch=navigator.geolocation.watchPosition(p=>{S.loc={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy};drawGps()},()=>{},{enableHighAccuracy:true,maximumAge:20000});
+}
+​function mountMap(){
+const el=('leaflet-map');if(!el||typeof L==='undefined')return;
+if(map){map.remove();map=null}
+map=L.map(el,{zoomControl:false,attributionControl:false}).setView([43.0618,141.3545],13);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
+mLay=L.layerGroup().addTo(map);pLay=L.layerGroup().addTo(map);gLay=L.layerGroup().addTo(map);
+drawMarkers();drawGps();
+}
+function drawGps(){
+if(!map||!gLay)return;gLay.clearLayers();if(!S.loc)return;
+const{lat,lng,acc}=S.loc;
+if(acc&&acc<3000)L.circle([lat,lng],{radius:acc,color:'#7492A8',fillColor:'#8FAAC0',fillOpacity:.16,weight:1}).addTo(gLay);
+L.marker([lat,lng],{icon:L.divIcon({className:'',html:'<div class="user-gps-marker"><div class="user-gps-pulse"></div><div class="user-gps-dot"></div></div>',iconSize:[22,22],iconAnchor:[11,11]}),zIndexOffset:1000}).addTo(gLay);
+}
+function drawMarkers(fit=true){
+if(!map||!mLay||!pLay)return;mLay.clearLayers();pLay.clearLayers();
+const cs=[];
+curDay().stops.forEach((s,i)=>{
+if(s.lat&&s.lng){
+cs.push([s.lat,s.lng]);
+const mk=L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',html:`<div class="custom-map-pin ${S.selId===s.id?'active-pin':''}">${i+1}</div>`,iconSize:[28,28],iconAnchor:[14,14]})});
+mk.bindPopup(`<div style="min-width:150px"><div style="font-size:11px;color:#7492A8;font-weight:600">#${i+1} · ${esc(s.time)}</div><div style="font-size:13px;font-weight:600;margin:2px 0 8px">${esc(s.title)}</div><a href="${navCur(s)}" target="_blank" style="display:inline-block;background:#46382E;color:#FDFBF7;font-size:11px;padding:4px 10px;border-radius:999px;text-decoration:none">從現在位置導航</a></div>`);
+mk.on('click',()=>{S.selId=s.id;drawMarkers(false);('stop-card-'+s.id)?.scrollIntoView({behavior:'smooth',block:'center'})});
+mLay.addLayer(mk);
+}
+});
+if(cs.length>1)pLay.addLayer(L.polyline(cs,{color:'#7492A8',weight:2.5,opacity:.78,dashArray:'5,7'}));
+if(fit)fitMap(false);
+}
+window.fitMap=(incU=true)=>{if(!map)return;const cs=curDay().stops.filter(s=>s.lat&&s.lng).map(s=>[s.lat,s.lng]);if(incU&&S.loc)cs.push([S.loc.lat,S.loc.lng]);cs.length?map.fitBounds(L.latLngBounds(cs),{padding:[36,36],maxZoom:15}):map.setView([43.0618,141.3545],13)};
+​function settlements(){
+const b={};S.trv.forEach(p=>b[p]=0);
+S.exps.forEach(e=>{const t=Number(e.twdAmount)||0;b[e.payer]=(b[e.payer]||0)+t;if(e.splitMode==='all')S.trv.forEach(p=>b[p]-=t/S.trv.length);else b[e.splitMode]=(b[e.splitMode]||0)-t});
+const d=[],c=[];Object.entries(b).forEach(([p,v])=>{if(v<-1)d.push({p,a:-v});else if(v>1)c.push({p,a:v})});
+d.sort((x,y)=>y.a-x.a);c.sort((x,y)=>y.a-x.a);const r=[];let i=0,j=0;
+while(i<d.length&&j<c.length){const pay=Math.min(d[i].a,c[j].a);if(pay>=1)r.push({from:d[i].p,to:c[j].p,a:pay});d[i].a-=pay;c[j].a-=pay;if(d[i].a<1)i++;if(c[j].a<1)j++}
+return r;
+}
+​function render(){
+const day=curDay(),w=getW(day.regionKey),mc=day.stops.filter(s=>s.lat&&s.lng).length,sel=day.stops.find(s=>s.id===S.selId)||day.stops[0];
+const mapFoot=<div class="px-4 py-2.5 bg-cream-beige/55 border-t border-oat-light flex items-center justify-between gap-2 text-[11px]"><span class="text-coffee-mid truncate flex items-center gap-1.5"><i class="ph ph-navigation-arrow text-mist-600"></i>${S.loc?'已定位現在位置':'可直接從現在位置導航'}</span>${sel?<a href="${navCur(sel)}" target="_blank" class="flex-shrink-0 bg-mist-500 text-cream-paper font-medium px-2.5 py-1 rounded-full flex items-center gap-1"><i class="ph ph-navigation-arrow text-[10px]"></i>從現在位置導航</a>:''}</div>;
+const hdr=<header class="sticky top-0 z-30 bg-cream-bg/92 backdrop-blur-md border-b border-oat-light"><div class="max-w-6xl mx-auto px-4 sm:px-6"><div class="py-3.5 flex items-center justify-between gap-3"><div class="min-w-0"><p class="font-editorial italic text-[11px] tracking-[0.18em] text-coffee-light uppercase truncate">Hokkaido Winter Journal · 2026</p><h1 class="font-serif text-base sm:text-xl font-semibold tracking-wider text-coffee-deep flex items-center gap-2 mt-0.5"><span class="truncate">北海道冬旅手帳</span><span class="hidden sm:inline text-[11px] font-sans font-normal text-coffee-mid bg-cream-beige border border-oat-light px-2.5 py-0.5 rounded-full">12.03 — 12.11</span></h1></div><nav class="hidden lg:flex gap-1 bg-cream-paper border border-oat-light rounded-full p-1">${TABS.map(([id,lb,ic])=><button onclick="goTab('${id}')" class="px-4 py-1.5 rounded-full text-xs flex items-center gap-1.5 ${S.tab===id?'bg-coffee-dark text-cream-paper font-medium':'text-coffee-mid'}"><i class="${ic}"></i>{lb}</button>`).join('')}</nav><div class="flex items-center gap-1.5"><button onclick="fetchW(true)" class="w-9 h-9 rounded-full bg-cream-paper border border-oat-light flex items-center justify-center text-coffee-mid"><i class="ph ph-cloud-snow text-base ${S.wLoad?'animate-pulse text-mist-600':''}"></i></button><button onclick="openSync()" class="h-9 px-3 rounded-full bg-cream-paper border border-oat-light flex items-center gap-1 text-xs font-medium text-coffee-dark"><i class="ph ph-arrows-left-right text-mist-600"></i>同步</button><button onclick="openReset()" class="w-9 h-9 rounded-full bg-cream-paper border border-oat-light flex items-center justify-center text-coffee-light"><i class="ph ph-arrow-counter-clockwise text-sm"></i></button></div></div>${(S.tab==='itinerary'||S.tab==='map')?`<div class="flex gap-2.5 overflow-x-auto snap-x no-scrollbar pb-3.5 pt-0.5">{S.itinerary.map(d=><button id="dp-${d.day}" onclick="goDay(${d.day})" class="snap-center flex-shrink-0 min-w-[82px] py-2 px-3 rounded-2xl flex flex-col items-center border ${S.activeDay===d.day?'bg-coffee-dark text-cream-paper border-coffee-dark shadow-md':'bg-cream-paper text-coffee-dark border-oat-light'}"><span class="font-editorial italic text-[11px] ${S.activeDay===d.day?'text-oat-light':'text-coffee-light'}">Day 0${d.day}</span><span class="font-num text-sm font-semibold mt-0.5">${d.shortDate}</span><span class="text-[10px] mt-0.5 truncate max-w-full ${S.activeDay===d.day?'text-mist-200':'text-mist-600'}">${d.jpWeekday} · ${d.tag}</span></button>).join('')}</div>:''}</div></header>;
+​let main='';
+if(S.tab==='itinerary'){
+main=<main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"><aside class="lg:col-span-5 lg:sticky lg:top-[146px] space-y-5"><section class="techo-card rounded-3xl overflow-hidden"><div class="relative h-48 sm:h-56 bg-cream-beige"><img src="${esc(day.coverPhoto)}" onerror="this.src='https://placehold.co/1000x560/EAE2D6/46382E?text=Hokkaido'" class="w-full h-full object-cover"/><div class="absolute inset-0 bg-gradient-to-t from-[#2D241E]/80 via-[#2D241E]/25 to-transparent"></div><div class="absolute top-3.5 left-4 right-4 flex justify-between gap-2"><span class="bg-cream-paper/90 text-coffee-deep text-[11px] font-medium px-3 py-1 rounded-full">${day.fullDate} · ${day.weekday}</span><span class="bg-cream-paper/90 text-coffee-deep text-[11px] font-medium px-3 py-1 rounded-full flex items-center gap-1"><i class="${w.iconClass} text-mist-600"></i>${w.city} <b class="font-num">${w.temp}°C</b></span></div><div class="absolute bottom-4 left-4 right-4 text-cream-paper"><p class="font-editorial italic text-xs tracking-[0.2em] text-oat-light uppercase">Chapter 0${day.day} — ${esc(day.enSubtitle)}</p><h2 class="font-serif text-lg sm:text-xl font-semibold mt-0.5">${esc(day.route)}</h2></div></div><div class="p-4 space-y-3"><div class="flex items-start gap-2 text-xs text-coffee-mid bg-cream-beige/65 border border-oat-light rounded-2xl p-3"><i class="ph ph-thermometer-cold text-base text-mist-600 mt-0.5"></i><div><b class="text-coffee-dark">${w.desc} · </b>${w.advice}</div></div><div class="flex gap-2"><button onclick="S.showMap=!S.showMap;render()" class="flex-1 py-2.5 px-3 rounded-xl border border-oat text-xs font-medium text-coffee-dark bg-cream-paper flex items-center justify-center gap-1.5"><i class="ph ph-map-trifold text-mist-600"></i>${S.showMap?'收合地圖':'展開地圖'}</button>${day.stops.length?<a href="${fullUrl()}" target="_blank" class="flex-1 py-2.5 px-3 rounded-xl bg-mist-500 text-cream-paper text-xs font-medium flex items-center justify-center gap-1.5"><i class="ph ph-navigation-arrow"></i>Google 全路線</a>:''}</div></div></section>${S.showMap?<section class="techo-card rounded-3xl overflow-hidden"><div class="px-4 py-2.5 bg-cream-beige/80 border-b border-oat-light flex justify-between items-center text-xs"><span class="font-medium flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-mist-500"></span>當日路線定位 ({mc}/{day.stops.length})</span><div class="flex gap-1.5"><button onclick="locateUser(true)" class="bg-cream-paper border border-oat px-2.5 py-1 rounded-full text-[11px] flex items-center gap-1"><i class="ph ph-crosshair text-mist-600 ${S.gpsLoad?'animate-spin':''}"></i>{S.gpsLoad?'定位中':'定位我'}</button><button onclick="fitMap(true)" class="bg-cream-paper border border-oat px-2.5 py-1 rounded-full text-[11px] text-coffee-mid">全覽</button></div></div><div id="leaflet-map" class="w-full h-56 lg:h-64 z-10"></div>{mapFoot}</section>:''}</aside><section class="lg:col-span-7 space-y-4"><div class="flex justify-between items-center px-1"><div class="flex items-baseline gap-2"><h3 class="font-serif text-base font-semibold text-coffee-deep">當日行程紀錄</h3><span class="text-xs text-coffee-light font-num">${day.stops.length} stops</span></div><button onclick="openStop()" class="text-xs font-medium text-cream-paper bg-coffee-dark px-3.5 py-2 rounded-full flex items-center gap-1"><i class="ph ph-plus"></i>新增一站</button></div>${!day.stops.length?<div class="techo-card rounded-3xl p-10 text-center border-dashed border-oat-dark"><h4 class="font-serif text-base font-semibold text-coffee-deep">今日為自由留白時光</h4><p class="text-xs text-coffee-light mt-2">可睡到自然醒，去二條市場吃海鮮丼或悠閒補貨。</p><button onclick="openStop()" class="mt-4 bg-coffee-dark text-cream-paper text-xs px-5 py-2.5 rounded-full">+ 新增靈感行程</button></div>:<div id="stops-list" class="relative pl-5 space-y-4 before:content-[''] before:absolute before:left-[11px] before:top-5 before:bottom-8 before:w-[1px] before:bg-oat-dark/70">{day.stops.map((s,i)=>{const isS=S.selId===s.id,sw=getW(s.regionKey),ex=!!S.expN[s.id],dt=distTxt(s),lk=linkedChk(s),lt=lk.filter(x=>!x.done).length;return`<article id="stop-card-${esc(s.id)}" onclick="focusStop('${esc(s.id)}')" class="techo-card rounded-2xl p-4 sm:p-5 relative cursor-pointer ml-2 ${isS?'border-mist-500 ring-1 ring-mist-500/30 bg-[#FFFDF9]':''}"><div class="absolute -left-[29px] top-5 w-6 h-6 rounded-full text-[11px] font-num flex items-center justify-center border-2 border-cream-bg ${isS?'bg-coffee-dark':'bg-mist-500'} text-cream-paper">${i+1}</div><div class="flex justify-between items-center gap-2 mb-2"><div class="flex items-center gap-2 flex-wrap"><button type="button" onclick="event.stopPropagation()" class="drag-handle -ml-1.5 p-1 text-coffee-light"><i class="ph ph-dots-six-vertical text-base"></i></button><span class="font-num text-sm font-semibold text-coffee-deep">${esc(s.time)}</span>${s.duration?`<span class="text-[11px] text-coffee-light">{esc(s.duration)}</span>:''}<span class="text-[10px] px-2 py-0.5 rounded-full border ${catCls(s.category)}">${esc(s.category)}</span></div><div class="flex items-center gap-1" onclick="event.stopPropagation()"><button onclick="openStop('${esc(s.id)}')" class="p-1.5 text-coffee-light hover:text-coffee-deep"><i class="ph ph-pencil-simple text-sm"></i></button><button onclick="delStop('${esc(s.id)}')" class="p-1.5 text-coffee-light hover:text-coffee-deep"><i class="ph ph-trash text-sm"></i></button></div></div><h4 class="font-serif text-[16px] font-semibold text-coffee-deep">${esc(s.title)}</h4>${s.notes?<div class="mt-3" onclick="event.stopPropagation();S.expN['${esc(s.id)}']=!S.expN['${esc(s.id)}'];render()"><div class="bg-cream-beige/55 border-l-2 border-mist-400 rounded-r-xl px-3.5 py-2.5 text-xs text-coffee-mid leading-relaxed"><div class="flex justify-between text-[10px] text-coffee-light uppercase mb-1"><span>Note</span>{s.notes.length>75?`<span class="text-mist-600">${ex?'收合':'展開'}</span>`:''}</div><p class="whitespace-pre-line ${!ex&&s.notes.length>75?'line-clamp-2':''}">{esc(s.notes)}</p></div></div>:''}<div class="mt-3 pt-2.5 border-t border-oat-light/80 flex justify-between items-center gap-2 text-[11px] flex-wrap" onclick="event.stopPropagation()"><div class="flex items-center gap-2"><span class="text-coffee-light flex items-center gap-1"><i class="ph ph-map-pin text-mist-600"></i>${dt?'距 '+dt:sw.city}</span>${lk.length?<button onclick="openStoreChk('${esc(s.id)}')" class="px-2.5 py-0.5 rounded-full bg-mist-50 text-mist-600 border border-mist-200 font-medium">清單 {lt?'待買 '+lt:'完成'}/{lk.length}</button>:''}</div><div class="flex gap-1.5"><a href="${navCur(s)}" target="_blank" class="text-mist-600 font-medium px-2.5 py-1 rounded-full bg-mist-50 border border-mist-200 flex items-center gap-1"><i class="ph ph-navigation-arrow text-[11px]"></i>現在位置導航</a>${i>0?<a href="${navPrev(s,i)}" target="_blank" class="text-coffee-dark px-2.5 py-1 rounded-full bg-cream-beige/70 border border-oat-light">從上站 ↗</a>:''}</div></div></article>}).join('')}</div>}</section></main>;
+}else if(S.tab==='map'){
+main=<main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"><section class="lg:col-span-7 techo-card rounded-3xl overflow-hidden"><div class="px-4 py-3 bg-cream-beige/80 border-b border-oat-light flex justify-between items-center text-xs"><span class="font-serif truncate">Day ${day.day} · ${esc(day.route)}</span><div class="flex gap-1.5"><button onclick="locateUser(true)" class="bg-cream-paper border border-oat px-3 py-1 rounded-full text-[11px]">定位我</button><button onclick="fitMap(true)" class="bg-cream-paper border border-oat px-3 py-1 rounded-full text-[11px]">全覽</button></div></div><div id="leaflet-map" class="w-full h-[360px] lg:h-[520px] z-10"></div>${mapFoot}</section><section class="lg:col-span-5 space-y-2.5"><div class="flex justify-between px-1"><h2 class="font-serif text-sm font-semibold">當日站點清單</h2>${day.stops.length?<a href="${fullUrl()}" target="_blank" class="text-xs text-mist-600">完整路線 ↗</a>:''}</div>${day.stops.map((s,i)=><div onclick="focusStop('${esc(s.id)}')" class="techo-card rounded-2xl p-3.5 flex justify-between items-center gap-3 cursor-pointer ${S.selId===s.id?'border-mist-500 bg-mist-50/40':''}"><div class="flex items-center gap-3 min-w-0"><div class="w-7 h-7 rounded-full text-xs font-num flex items-center justify-center text-cream-paper flex-shrink-0 ${S.selId===s.id?'bg-coffee-dark':'bg-mist-500'}">{i+1}</div><div class="min-w-0"><div class="font-serif text-sm font-medium truncate">{esc(s.title)}</div><div class="text-[11px] text-coffee-light font-num">{esc(s.time)} ${distTxt(s)?'· '+distTxt(s):''}</div></div></div><a href="${navCur(s)}" target="_blank" onclick="event.stopPropagation()" class="bg-mist-50 text-mist-600 border border-mist-200 text-[11px] px-3 py-1.5 rounded-full flex-shrink-0">導航</a></div>`).join('')}</section></main>`;
+}else if(S.tab==='split'){
+const raw=Number(S.cAmt)||0,twd=Math.round((S.cTax?raw/1.1:raw)*(Number(S.rates[S.cCur])||0)).toLocaleString(),tot=S.exps.reduce((a,b)=>a+(Number(b.twdAmount)||0),0),st=settlements();
+main=`<main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"><div class="lg:col-span-5 space-y-5"><section class="techo-card rounded-3xl p-5 space-y-4"><div class="flex justify-between items-center"><h2 class="font-serif text-base font-semibold">購物匯率速算</h2><div class="flex items-center gap-1 bg-cream-beige/70 border border-oat-light px-3 py-1 rounded-full text-[11px]"><span>1 ${S.cCur}=</span><input type="number" step="0.0001" value="${S.rates[S.cCur]}" onchange="S.rates[S.cCur]=Number(this.value)||0;saveSp();render()" class="w-14 text-right font-num font-semibold bg-transparent border-b border-oat-dark"/><span>TWD</span><button onclick="fetchRates(true)" class="text-mist-600"><i class="ph ph-arrows-clockwise ${S.rLoad?'animate-spin':''}"></i></button></div></div><div class="bg-cream-bg border border-oat-light rounded-2xl p-4 space-y-3"><div class="flex gap-2"><select onchange="S.cCur=this.value;render()" class="bg-cream-paper font-num text-xs font-semibold px-3 py-2 rounded-xl border border-oat">${['JPY','USD','KRW','EUR'].map(c=>`<option value="${c}" ${S.cCur===c?'selected':''}>${c}</option>`).join('')}</select><input type="number" inputmode="decimal" value="${S.cAmt}" oninput="S.cAmt=this.value;updCalc()" class="flex-1 font-num font-semibold text-lg bg-cream-paper px-3 py-2 rounded-xl border border-oat"/></div><div class="flex justify-between items-center"><label class="text-xs text-coffee-mid flex items-center gap-1.5"><input type="checkbox" ${S.cTax?'checked':''} onchange="S.cTax=this.checked;updCalc()"/>免稅 (÷1.1)</label><div class="text-right"><div class="text-[10px] text-coffee-light">約合台幣</div><div id="calc-out" class="font-num text-xl font-semibold">NT$ ${twd}</div></div></div></div></section><section class="techo-card rounded-3xl p-5 space-y-4"><div class="flex justify-between items-center"><h2 class="font-serif text-base font-semibold">旅伴分帳總覽</h2><button onclick="openTrv()" class="text-xs bg-cream-beige/80 px-3 py-1.5 rounded-full border border-oat-light">成員 (${S.trv.length}人)</button></div><div class="grid grid-cols-2 gap-3"><div class="bg-cream-bg border border-oat-light rounded-2xl p-3"><div class="text-[11px] text-coffee-light">總花費</div><div class="font-num text-lg font-semibold mt-0.5">NT$ ${Math.round(tot).toLocaleString()}</div></div><div class="bg-cream-bg border border-oat-light rounded-2xl p-3"><div class="text-[11px] text-coffee-light">每人平均</div><div class="font-num text-lg font-semibold text-mist-600 mt-0.5">NT$ ${Math.round(tot/S.trv.length).toLocaleString()}</div></div></div><div class="bg-coffee-dark text-cream-paper rounded-2xl p-4 space-y-2 text-xs">${!st.length?'目前帳目已平衡，無需轉帳。':st.map(x=>`<div class="flex justify-between items-center bg-cream-paper/10 rounded-xl px-3 py-2"><span>{esc(x.from)} → <b class="text-mist-200">{esc(x.to)}</b></span><div class="text-right font-num"><b>NT {Math.round(x.a).toLocaleString()}</b><div class="text-[10px] text-oat-light">≈ ¥{Math.round(x.a/S.rates.JPY).toLocaleString()}</div></div></div>).join('')}</div></section></div><div class="lg:col-span-7 space-y-5"><section class="techo-card rounded-3xl p-5 space-y-3"><h3 class="font-serif text-base font-semibold">記下一筆旅費</h3><form onsubmit="addExp(event)" class="space-y-3"><div class="grid grid-cols-3 gap-2"><input id="e-t" required placeholder="消費項目 *" class="col-span-2 px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-xs"/><select id="e-c" class="px-2 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-xs font-num"><option value="JPY">JPY ¥</option><option value="TWD">TWD $</option><option value="USD">USD $</option></select></div><input id="e-a" type="number" step="any" required placeholder="原幣金額 *" class="w-full px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm font-num font-semibold"/><div class="grid grid-cols-2 gap-2"><select id="e-p" class="px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-xs">${S.trv.map(p=><option>{esc(p)}</option>`).join('')}</select><select id="e-s" class="px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-xs"><option value="all">全員均分</option>${S.trv.map(p=>`<option value="${esc(p)}">僅 ${esc(p)}</option>`).join('')}</select></div><button class="w-full py-2.5 rounded-xl bg-coffee-dark text-cream-paper text-xs font-medium">紀錄花費</button></form></section><section class="space-y-2.5">${S.exps.map(e=>`<div class="techo-card rounded-2xl p-4 flex justify-between items-center gap-3"><div class="min-w-0"><div class="flex items-center gap-2"><span class="text-[11px] text-mist-600 bg-mist-50 border border-mist-200 px-2 py-0.5 rounded-full">Day ${e.day}</span><h4 class="text-sm font-medium truncate">${esc(e.title)}</h4></div><div class="text-[11px] text-coffee-light mt-1">${esc(e.payer)} 墊付 · ${e.splitMode==='all'?'全員均分':esc(e.splitMode)}</div></div><div class="flex items-center gap-2.5"><div class="text-right font-num"><div class="text-xs font-semibold">${e.currency} ${Number(e.amount).toLocaleString()}</div><div class="text-[11px] text-mist-600">NT$ ${Math.round(e.twdAmount).toLocaleString()}</div></div><button onclick="S.exps=S.exps.filter(x=>x.id!=='${esc(e.id)}');saveSp();render()" class="p-1 text-coffee-light"><i class="ph ph-trash"></i></button></div></div>`).join('')}</section></div></main>`;
+}else{
+const rem=S.chk.filter(i=>!i.done).length,places=['全部',...new Set(S.chk.map(i=>i.place).filter(Boolean))];
+const sub=`<div class="flex justify-center mb-5"><div class="inline-flex gap-1 bg-cream-paper border border-oat-light rounded-full p-1">${[['checklist','必買必吃清單',rem],['coupons','免稅優惠',null],['stay','住宿預約',null]].map(([id,lb,n])=>`<button onclick="S.wTab='${id}';render()" class="px-3.5 py-1.5 rounded-full text-xs ${S.wTab===id?'bg-coffee-dark text-cream-paper font-medium':'text-coffee-mid'}">${lb}{n!null? (${n}):''}</button>).join('')}</div></div>;
+if(S.wTab='checklist'){
+const list=S.chk.filter(i=>(S.cType==='全部'||i.type=S.cType)&&(S.cPlace='全部'||i.place=S.cPlace)&&(!S.hideDone||!i.done));
+main=<main class="max-w-4xl mx-auto">${sub}<section class="techo-card rounded-3xl p-5 space-y-4"><div class="flex justify-between items-center flex-wrap gap-2"><h2 class="font-serif text-lg font-semibold">必買・必吃・超商清單</h2><button onclick="openChk()" class="text-xs text-cream-paper bg-coffee-dark px-4 py-2 rounded-full">+ 新增品項</button></div><div class="flex gap-2 overflow-x-auto no-scrollbar">${['全部',...CTYPES].map(t=><button onclick="S.cType='${t}';render()" class="flex-shrink-0 px-3 py-1.5 rounded-full text-xs border ${S.cType===t?'bg-mist-500 text-cream-paper border-mist-500':'bg-cream-bg text-coffee-mid border-oat-light'}">${t}</button>).join('')}</div><div class="flex justify-between items-center text-xs pt-2 border-t border-oat-light"><select onchange="S.cPlace=this.value;render()" class="bg-cream-bg border border-oat-light rounded-xl px-2.5 py-1.5">${places.map(p=><option ${S.cPlace=p?'selected':''}>{esc(p)}</option>`).join('')}</select><label class="flex items-center gap-1.5 text-coffee-mid"><input type="checkbox" ${S.hideDone?'checked':''} onchange="S.hideDone=this.checked;render()"/>隱藏已買</label></div><div class="grid grid-cols-1 md:grid-cols-2 gap-3">${list.map(i=>`<div class="rounded-2xl border p-4 flex items-start gap-3 ${i.done?'bg-cream-beige/40 opacity-70':'bg-cream-bg/70 border-oat-light'}"><button onclick="togChk('${esc(i.id)}')" class="mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 ${i.done?'bg-mist-500 border-mist-500 text-cream-paper':'bg-cream-paper border-oat-dark'}">{i.done?'✓':''}</button><div class="flex-1 min-w-0"><div class="flex gap-1.5 flex-wrap mb-1"><span class="text-[10px] px-2 py-0.5 rounded-full border ${chkCls(i.type)}">{esc(i.type)}</span><span class="text-[10px] bg-cream-paper border border-oat-light px-2 py-0.5 rounded-full">{esc(i.place)}</span></div><h4 class="font-serif text-sm font-semibold ${i.done?'line-through text-coffee-light':''}">{esc(i.title)}</h4>{i.note?<p class="text-[11px] text-coffee-mid mt-1">${esc(i.note)}</p>:''}<div class="flex gap-2 mt-2 pt-1.5 border-t border-oat-light/60 text-[11px]"><a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent('日本 北海道 '+i.title)}" target="_blank" class="text-mist-600 font-medium">查參考圖</a>·<button onclick="openChk('${esc(i.id)}')" class="text-coffee-light">編輯</button>·<button onclick="S.chk=S.chk.filter(x=>x.id!=='${esc(i.id)}');saveC();render()" class="text-coffee-light">移除</button></div></div>{i.imageUrl?`<button onclick="openImg('${esc(i.imageUrl)}','${esc(i.title)}')" class="w-14 h-14 rounded-xl overflow-hidden border border-oat-light flex-shrink-0"><img src="${esc(i.imageUrl)}" class="w-full h-full object-cover"/></button>`:''}</div>`).join('')}</div></section></main>`;
+}else if(S.wTab==='coupons'){
+main=`<main class="max-w-4xl mx-auto">${sub}<section class="techo-card rounded-3xl p-5 space-y-4"><div class="flex justify-between items-center"><h2 class="font-serif text-lg font-semibold">日本免稅優惠清單</h2><a href="https://www.funliday.com/tw/coupons/japan" target="_blank" class="text-xs text-mist-600">前往券夾 ↗</a></div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${COUPONS.map(([n,d,c])=>`<div class="p-4 rounded-2xl border border-oat-light bg-cream-bg/70"><div class="font-serif text-sm font-semibold">{n}</div><div class="text-[11px] text-coffee-light mt-0.5">{c}</div><div class="mt-2.5"><span class="bg-cream-paper border border-oat text-[11px] px-2.5 py-1 rounded-full">{d}</span></div></div>).join('')}</div></section></main>;
+}else{
+main=<main class="max-w-3xl mx-auto">${sub}<section class="techo-card rounded-3xl p-5 space-y-4 text-xs"><h2 class="font-serif text-lg font-semibold">住宿與預約備忘</h2><div class="bg-cream-bg border border-oat-light rounded-2xl p-4 space-y-1"><div class="flex justify-between"><b class="font-serif text-sm">ホテル WBF 札幌中央</b><span class="bg-mist-100 text-mist-600 px-2 py-0.5 rounded-full">12/3–12/10 (7晚)</span></div><p class="text-coffee-light">札幌市中央区南2条西1丁目2-2（近大通站、狸小路）</p><a href="https://www.google.com/maps/dir/?api=1&destination=Hotel+WBF+Sapporo+Chuo&travelmode=transit" target="_blank" class="text-mist-600 font-medium inline-block pt-1">從現在位置導航 ↗</a></div><div class="bg-cream-bg border border-oat-light rounded-2xl p-4 space-y-1"><div class="flex justify-between"><b class="font-serif text-sm">東急羽田卓越大飯店</b><span class="bg-mist-100 text-mist-600 px-2 py-0.5 rounded-full">12/10 晚 (1晚)</span></div><p class="text-coffee-light">羽田機場第2航廈直結</p><a href="https://www.google.com/maps/dir/?api=1&destination=Haneda+Excel+Hotel+Tokyu&travelmode=transit" target="_blank" class="text-mist-600 font-medium inline-block pt-1">從現在位置導航 ↗</a></div><div class="bg-cream-beige/70 border-l-2 border-coffee-mid rounded-r-2xl p-4 space-y-1.5"><b class="font-serif">重要搶券與預約</b><p>• 12/3 18:00 羽田：準時搶札幌 PARCO / APIA 入場券</p><p>• 12/4 17:45：Hyottoko 鹽味羊肉已預約（訂金 NT$500）</p><p>• 每日抽券：APIA B1 吉伊卡哇醫生</p></div></section></main>;
+}
+}
+const nav=<nav class="lg:hidden fixed bottom-0 left-0 right-0 bg-cream-paper/95 backdrop-blur-md border-t border-oat-light px-3 py-2 grid grid-cols-4 z-30">${TABS.map(([id,lb,ic])=><button onclick="goTab('${id}')" class="flex flex-col items-center gap-0.5 py-1 ${S.tab===id?'text-coffee-deep font-medium':'text-coffee-light'}"><i class="${ic} text-xl ${S.tab===id?'text-mist-600':''}"></i><span class="text-[10px]">${lb}</span></button>).join('')}</nav>;
+('app').innerHTML=`${hdr}<div class="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 flex-1">${main}</div>${nav}`;
+if((S.tab==='itinerary'&&S.showMap)||S.tab==='map')setTimeout(mountMap,20);
+if(S.tab==='itinerary'){
+if(sortInst){sortInst.destroy();sortInst=null}
+const el=('stops-list');
+if(el&&typeof Sortable!'undefined')sortInst=Sortable.create(el,{handle:'.drag-handle',animation:200,ghostClass:'sortable-ghost',onEnd(e){if(e.oldIndex=e.newIndex)return;const st=curDay().stops,[m]=st.splice(e.oldIndex,1);st.splice(e.newIndex,0,m);S.selId=m.id;saveI();render();toast('已調整行程順序')}});
+}
+}
+​window.goDay=d=>{S.activeDay=d;S.selId=null;render();('dp-'+d)?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})};
+window.goTab=t=>{S.tab=t;render()};
+window.focusStop=id=>{S.selId=id;const s=curDay().stops.find(x=>x.id===id);render();if(s?.lat&&s?.lng&&map)setTimeout(()=>map?.setView([s.lat,s.lng],15,{animate:true}),50)};
+window.updCalc=()=>{const r=Number(S.cAmt)||0;const o=('calc-out');if(o)o.textContent='NT$ '+Math.round((S.cTax?r/1.1:r)(Number(S.rates[S.cCur])||0)).toLocaleString()};
+window.addExp=e=>{e.preventDefault();const t=('e-t').value.trim(),c=('e-c').value,a=Number(('e-a').value),p=('e-p').value,s=$('e-s').value,tw=a(Number(S.rates[c])||1);S.exps.unshift({id:'exp-'+Date.now(),day:S.activeDay,title:t,currency:c,amount:a,twdAmount:tw,payer:p,splitMode:s});saveSp();render();toast('已記帳')};
+window.delStop=id=>{const d=curDay(),i=d.stops.findIndex(x=>x.id=id);if(i<0)return;S.lastDel={day:d.day,stop:d.stops.splice(i,1)[0],idx:i};saveI();render();toast('已移除行程',true)};
+$('toast-undo').onclick=()=>{if(!S.lastDel)return;const d=S.itinerary.find(x=>x.day=S.lastDel.day);if(d){d.stops.splice(Math.min(S.lastDel.idx,d.stops.length),0,S.lastDel.stop);saveI();render()}S.lastDel=null;('toast-box').classList.add('hidden')};
+window.closeM=()=>('modal-root').innerHTML='';
+const showM=h=>{$('modal-root').innerHTML=<div onclick="if(event.target===this)closeM()" class="fixed inset-0 bg-[#2D241E]/45 backdrop-blur-xs z-50 flex items-end sm:items-center justify-center sm:p-4"><div class="bg-cream-paper w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl max-h-[88vh] overflow-y-auto border border-oat-light">${h}</div></div>};
+​window.openStop=(id=null)=>{
+const d=curDay(),ed=id?d.stops.find(x=>x.id=id):null;
+showM(<div class="flex justify-between items-center mb-4"><h3 class="font-serif text-lg font-semibold">${ed?'編輯行程':'新增行程'}</h3><button onclick="closeM()" class="w-8 h-8 bg-cream-beige rounded-full">✕</button></div><form onsubmit="saveStop(event,'${ed?esc(ed.id):''}')" class="space-y-3"><div class="grid grid-cols-2 gap-3"><input id="ft" type="time" required value="${esc(ed?.time||'12:00')}" class="px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm font-num"/><input id="fd" value="${esc(ed?.duration||'1小時')}" placeholder="停留時間" class="px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm"/></div><input id="fn" required value="${esc(ed?.title||'')}" placeholder="景點 / 店家名稱 *" class="w-full px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm"/><select id="fc" class="w-full px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm">${CATS.map(c=><option ${c=(ed?.category||'景點')?'selected':''}>{c}</option>`).join('')}</select><input id="fq" value="${esc(ed?.query||'')}" placeholder="地圖搜尋關鍵字" class="w-full px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm"/><textarea id="fm" rows="3" placeholder="手帳筆記" class="w-full px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm">${esc(ed?.notes||'')}</textarea><div class="flex gap-2 pt-1"><button type="button" onclick="closeM()" class="flex-1 py-2.5 rounded-xl bg-cream-beige text-xs">取消</button><button id="fs" class="w-2/3 py-2.5 rounded-xl bg-coffee-dark text-cream-paper text-xs font-medium">儲存</button></div></form>`);
+};
+window.saveStop=async(e,id)=>{
+e.preventDefault();('fs').disabled=true;('fs').textContent='儲存中...';
+const time=('ft').value,duration=('fd').value.trim(),title=('fn').value.trim(),category=('fc').value,query=('fq').value.trim()||title,notes=$('fm').value.trim(),d=curDay();
+let lat=null,lng=null;
+try{const r=await fetch(https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent('北海道 '+query)});if(r.ok){const j=await r.json();if(j?.length){lat=parseFloat(j[0].lat);lng=parseFloat(j[0].lon)}}}catch(err){}
+if(id){const i=d.stops.findIndex(x=>x.id===id);if(i>=0)d.stops[i]={...d.stops[i],time,duration,title,category,query,notes,lat:lat||d.stops[i].lat,lng:lng||d.stops[i].lng}}
+else d.stops.push({id:'c-'+Date.now(),time,duration,title,category,query,notes,regionKey:d.regionKey,lat,lng});
+saveI();closeM();render();toast('已儲存行程');
+};
+​window.togChk=(id,sid=null)=>{const i=S.chk.find(x=>x.id=id);if(!i)return;i.done=!i.done;saveC();render();if(sid)openStoreChk(sid)};
+window.openStoreChk=sid=>{
+const s=curDay().stops.find(x=>x.id=sid);if(!s)return;const its=linkedChk(s);
+showM(<div class="flex justify-between items-center mb-3"><h3 class="font-serif text-base font-semibold">${esc(s.title)}</h3><button onclick="closeM()" class="w-8 h-8 bg-cream-beige rounded-full">✕</button></div><div class="space-y-2.5">${its.map(i=><div class="rounded-2xl border p-3 flex items-start gap-3 ${i.done?'bg-cream-beige/40 opacity-70':'bg-cream-bg border-oat-light'}"><button onclick="togChk('${esc(i.id)}','${esc(sid)}')" class="mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center flex-shrink-0 ${i.done?'bg-mist-500 border-mist-500 text-cream-paper':'bg-cream-paper border-oat-dark'}">{i.done?'✓':''}</button><div class="flex-1 min-w-0"><div class="text-xs font-serif font-semibold ${i.done?'line-through text-coffee-light':''}">{esc(i.title)}</div>{i.note?`<div class="text-[11px] text-coffee-mid mt-0.5">${esc(i.note)}</div>`:''}<a href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent('日本 北海道 '+i.title)}" target="_blank" class="text-[11px] text-mist-600 inline-block mt-1">查參考圖 ↗</a></div></div>`).join('')}</div><div class="flex gap-2 pt-4"><button onclick="openChk(null,'${esc(s.title.split(' ')[0])}')" class="flex-1 py-2.5 rounded-xl bg-cream-beige text-xs">+ 新增品項</button><button onclick="closeM();S.wTab='checklist';goTab('wallet')" class="flex-1 py-2.5 rounded-xl bg-coffee-dark text-cream-paper text-xs">完整清單</button></div>`);
+};
+window.openChk=(id=null,pl='')=>{
+const ed=id?S.chk.find(x=>x.id===id):null;
+showM(`<div class="flex justify-between items-center mb-4"><h3 class="font-serif text-lg font-semibold">${ed?'編輯品項':'新增必買/必吃/超商'}</h3><button onclick="closeM()" class="w-8 h-8 bg-cream-beige rounded-full">✕</button></div><form onsubmit="saveChk(event,'${ed?esc(ed.id):''}')" class="space-y-3"><input id="ct" required value="${esc(ed?.title||'')}" placeholder="品項名稱 *" class="w-full px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-sm"/><div class="grid grid-cols-2 gap-2"><select id="cy" class="px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-xs">${CTYPES.map(t=>`<option ${t===(ed?.type||'必吃美食')?'selected':''}>{t}</option>).join('')}</select><input id="cp" value="${esc(ed?.place||pl||'北海道超商')}" placeholder="購買地點" class="px-3 py-2.5 bg-cream-bg border border-oat-light rounded-xl text-xs"/></div><textarea id="cn" rows="2" placeholder="備註" class="w-full px-3 py-2 bg-cream-bg border border-oat-light rounded-xl text-xs">${esc(ed?.note||'')}</textarea><input id="ci" type="url" value="${esc(ed?.imageUrl||'')}" placeholder="參考圖片網址（選填）" class="w-full px-3 py-2 bg-cream-bg border border-oat-light rounded-xl text-xs"/><div class="flex gap-2 pt-1"><button type="button" onclick="closeM()" class="flex-1 py-2.5 rounded-xl bg-cream-beige text-xs">取消</button><button class="w-2/3 py-2.5 rounded-xl bg-coffee-dark text-cream-paper text-xs font-medium">儲存</button></div></form>);
+};
+window.saveChk=(e,id)=>{
+e.preventDefault();const o={title:('ct').value.trim(),type:('cy').value,place:('cp').value.trim()||'其他',note:('cn').value.trim(),imageUrl:('ci').value.trim()};
+if(id){const i=S.chk.findIndex(x=>x.id===id);if(i>=0)S.chk[i]={...S.chk[i],...o}}else S.chk.unshift({id:'chk-'+Date.now(),...o,done:false});
+saveC();closeM();render();toast('已更新清單');
+};
+window.openImg=(u,t)=>showM(`<div class="flex justify-between items-center mb-3"><b class="font-serif text-sm truncate">${esc(t)}</b><button onclick="closeM()" class="w-7 h-7 bg-cream-beige rounded-full">✕</button></div><img src="${esc(u)}" class="w-full max-h-[65vh] object-contain rounded-xl"/>`);
+window.openTrv=()=>showM(`<div class="flex justify-between items-center mb-3"><h3 class="font-serif text-base font-semibold">旅伴分帳成員</h3><button onclick="closeM()">✕</button></div><div class="space-y-1.5 mb-3">${S.trv.map((p,i)=>`<div class="flex justify-between bg-cream-bg px-3 py-2 rounded-xl border border-oat-light text-xs"><span>{esc(p)}</span>{S.trv.length>2?`<button onclick="S.trv.splice(${i},1);saveSp();openTrv();render()" class="text-coffee-light">移除</button>`:''}</div>`).join('')}</div><form onsubmit="event.preventDefault();const v=$('nt').value.trim();if(v&&!S.trv.includes(v)){S.trv.push(v);saveSp();openTrv();render()}" class="flex gap-2"><input id="nt" placeholder="輸入成員..." class="flex-1 px-3 py-2 bg-cream-bg border border-oat-light rounded-xl text-xs"/><button class="bg-coffee-dark text-cream-paper text-xs px-3.5 py-2 rounded-xl">新增</button></form>`);
+window.openSync=()=>showM(`<div class="flex justify-between items-center mb-3"><h3 class="font-serif text-lg font-semibold">與學長同步手帳</h3><button onclick="closeM()" class="w-8 h-8 bg-cream-beige rounded-full">✕</button></div><p class="text-xs text-coffee-mid mb-3">複製代碼貼到 LINE 給學長，對方貼上套用即可同步最新版。</p><div class="grid grid-cols-2 gap-2 mb-3"><button onclick="copySync()" class="py-2.5 rounded-xl bg-coffee-dark text-cream-paper text-xs">複製同步代碼</button><button onclick="dlJson()" class="py-2.5 rounded-xl bg-mist-500 text-cream-paper text-xs">下載備份檔</button></div><textarea id="si" rows="3" placeholder="貼上同步代碼..." class="w-full px-3 py-2 bg-cream-bg border border-oat-light rounded-xl text-[11px] font-mono mb-2"></textarea><button onclick="applySync()" class="w-full py-2.5 rounded-xl bg-cream-beige text-xs font-medium">套用代碼</button>`);
+window.copySync=()=>{const ta=document.createElement('textarea');ta.value=JSON.stringify({itinerary:S.itinerary,expenses:S.exps,travelers:S.trv,exchangeRates:S.rates,checklist:S.chk});document.body.appendChild(ta);ta.select();try{document.execCommand('copy');toast('已複製同步代碼')}catch(e){toast('複製失敗')}ta.remove()};
+window.dlJson=()=>{const a=document.createElement('a');a.href='data:text/json;charset=utf-8,'+encodeURIComponent(JSON.stringify({itinerary:S.itinerary,expenses:S.exps,travelers:S.trv,exchangeRates:S.rates,checklist:S.chk},null,2));a.download='北海道冬旅手帳_2026.json';document.body.appendChild(a);a.click();a.remove()};
+window.applySync=()=>{try{const p=JSON.parse(('si').value.trim());if(p.itinerary?.length===9){S.itinerary=p.itinerary;saveI()}if(p.travelers?.length>=2)S.trv=p.travelers;if(Array.isArray(p.expenses))S.exps=p.expenses;if(p.exchangeRates)Object.assign(S.rates,p.exchangeRates);if(Array.isArray(p.checklist)){S.chk=p.checklist;saveC()}saveSp();closeM();render();toast('同步成功')}catch(e){toast('代碼格式有誤')}};
+window.openReset=()=>showM(<h3 class="font-serif text-base font-semibold text-center">還原為原始行程？</h3><p class="text-xs text-coffee-light text-center mt-1.5">將還原為初始的 9 日北海道行程。</p><div class="flex gap-2 mt-5"><button onclick="closeM()" class="flex-1 py-2.5 rounded-xl bg-cream-beige text-xs">取消</button><button onclick="S.itinerary=JSON.parse(JSON.stringify(DEF_ITIN));saveI();closeM();render();toast('已還原')" class="flex-1 py-2.5 rounded-xl bg-coffee-dark text-cream-paper text-xs">確定還原</button></div>);
+​loadAll();render();fetchW(false);fetchRates(false);locateUser(false);
+</script>
+</body>
+</html>
